@@ -1,0 +1,670 @@
+import SwiftUI
+import AppKit
+
+struct DashboardView: View {
+    @ObservedObject var vm: AppViewModel
+    @ObservedObject var feed: TelemetryFeed
+
+    private var snap: SystemSnapshot { feed.snapshot }
+
+    var body: some View {
+        ZStack {
+            // Ambient background
+            PulseTheme.bgCanvas.ignoresSafeArea()
+            RadialGradient(
+                colors: [PulseTheme.blue.opacity(0.16), .clear],
+                center: .topLeading,
+                startRadius: 30,
+                endRadius: 520
+            )
+            .ignoresSafeArea()
+            RadialGradient(
+                colors: [PulseTheme.purple.opacity(0.14), .clear],
+                center: .bottomTrailing,
+                startRadius: 30,
+                endRadius: 520
+            )
+            .ignoresSafeArea()
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 14) {
+                    topHeaderBar
+                    WidgetGalleryCard(vm: vm, compact: false).equatable()
+                    heroRow
+                    middleRow
+                    bottomRow
+                }
+                .padding(18)
+            }
+        }
+        .frame(minWidth: 960, minHeight: 680)
+        .preferredColorScheme(.dark)
+    }
+
+    // MARK: - Top Command Bar
+
+    private var topHeaderBar: some View {
+        GlassCard(padding: 12) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [PulseTheme.cyan, PulseTheme.blue, PulseTheme.purple],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 38, height: 38)
+                    Image(systemName: "waveform.path.ecg")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text("iPulse Command Center")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        badgePill(text: snap.chipName, color: PulseTheme.cyan)
+                        badgePill(text: "\(snap.pCoreCount)P + \(snap.eCoreCount)E Cores", color: PulseTheme.emerald)
+                        badgePill(text: snap.osVersion, color: .white.opacity(0.75))
+                        badgePill(
+                            text: String(format: "iPulse: %.2f%% Mac (%.1f%% 1-Core)", snap.selfSystemCPUPercent, snap.selfOneCoreCPUPercent),
+                            color: PulseTheme.emerald
+                        )
+                    }
+                    HStack(spacing: 14) {
+                        Label("Activo: \(ByteFmt.uptime(snap.uptimeSeconds))", systemImage: "clock")
+                        Label(String(format: "Carga: %.2f / %.2f / %.2f", snap.loadAvg1, snap.loadAvg5, snap.loadAvg15), systemImage: "chart.bar.xaxis")
+                        Label("\(snap.primaryInterface) • \(snap.primaryIP)", systemImage: "wifi")
+                    }
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.6))
+                }
+
+                Spacer()
+
+                // Thermal & Power Pill
+                HStack(spacing: 10) {
+                    if snap.power.systemWatts > 0.1 {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bolt.fill")
+                                .foregroundStyle(PulseTheme.amber)
+                            Text(String(format: "%.1f W", snap.power.systemWatts))
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(PulseTheme.amber.opacity(0.14)))
+                    }
+
+                    let tColor = PulseTheme.thermalColor(snap.power.thermalSeverity)
+                    HStack(spacing: 5) {
+                        Circle().fill(tColor).frame(width: 7, height: 7)
+                        Text("Térmico: \(snap.power.thermalStateLabel)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(tColor)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(tColor.opacity(0.13)))
+                }
+
+                // Refresh Rate Selector
+                HStack(spacing: 4) {
+                    speedButton("0.5s", val: 0.5)
+                    speedButton("1s", val: 1.0)
+                    speedButton("2s", val: 2.0)
+                }
+                .padding(3)
+                .background(Capsule().fill(Color.white.opacity(0.07)))
+
+                // Floating HUD Toggle
+                Button {
+                    vm.toggleAlwaysOnTop()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: vm.alwaysOnTop ? "pin.fill" : "pin")
+                        Text(vm.alwaysOnTop ? "HUD Fijo" : "Fijar")
+                    }
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(
+                        Capsule().fill(vm.alwaysOnTop ? PulseTheme.cyan.opacity(0.26) : Color.white.opacity(0.08))
+                    )
+                    .foregroundStyle(vm.alwaysOnTop ? PulseTheme.cyan : .white.opacity(0.8))
+                }
+                .buttonStyle(.plain)
+                .help("Mantener Dashboard flotando encima de todas las ventanas")
+            }
+        }
+    }
+
+    // MARK: - Row 1: CPU Multi-Core Matrix + GPU & Power Telemetry
+
+    private var heroRow: some View {
+        HStack(alignment: .top, spacing: 14) {
+            // CPU Card (62% width)
+            GlassCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("Procesador & Núcleos en Tiempo Real", systemImage: "cpu.fill")
+                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text(String(format: "Usuario %.1f%%  •  Sistema %.1f%%  •  Libre %.1f%%", snap.cpuUser, snap.cpuSystem, snap.cpuIdle))
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.58))
+                        }
+                        Spacer()
+                        Text(String(format: "%.1f%%", snap.cpuTotal))
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [PulseTheme.cyan, PulseTheme.blue],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    }
+
+                    LiveAreaChart(
+                        primary: snap.cpuHistory,
+                        primaryColor: PulseTheme.cyan,
+                        fixedMax: 100.0
+                    )
+                    .frame(height: 92)
+
+                    // Per-core cards grid
+                    let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: min(5, max(2, snap.cores.count)))
+                    LazyVGrid(columns: cols, spacing: 8) {
+                        ForEach(snap.cores) { core in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(core.label)
+                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(core.isPerformance ? PulseTheme.cyan : PulseTheme.emerald)
+                                    Spacer()
+                                    Text(String(format: "%.0f%%", core.usage))
+                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.white.opacity(0.9))
+                                }
+                                NeonBar(
+                                    percent: core.usage,
+                                    colors: core.isPerformance
+                                        ? [PulseTheme.blue, PulseTheme.cyan]
+                                        : [PulseTheme.emerald.opacity(0.75), PulseTheme.emerald],
+                                    height: 5
+                                )
+                            }
+                            .padding(8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(Color.white.opacity(0.04))
+                            )
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            // GPU & Power Card
+            GlassCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("GPU & Energía del Sistema", systemImage: "sparkles.tv.fill")
+                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("\(snap.gpu.model) • VRAM Activa \(ByteFmt.memory(snap.gpu.inUseMemoryBytes))")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.58))
+                        }
+                        Spacer()
+                        Text(String(format: "%.0f%%", snap.gpu.deviceUtilization))
+                            .font(.system(size: 28, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [PulseTheme.purple, PulseTheme.magenta],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    }
+
+                    LiveAreaChart(
+                        primary: snap.gpuHistory,
+                        primaryColor: PulseTheme.purple,
+                        fixedMax: 100.0
+                    )
+                    .frame(height: 82)
+
+                    HStack(spacing: 10) {
+                        miniSubBar(title: "Renderer", pct: snap.gpu.rendererUtilization, color: PulseTheme.purple)
+                        miniSubBar(title: "Tiler", pct: snap.gpu.tilerUtilization, color: PulseTheme.magenta)
+                    }
+
+                    Divider().overlay(Color.white.opacity(0.08))
+
+                    // Power / Watts Live Section
+                    HStack {
+                        Label(snap.power.hasBattery ? "Batería & Consumo" : "Consumo Eléctrico en Vivo", systemImage: "bolt.circle.fill")
+                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(PulseTheme.amber)
+                        Spacer()
+                        if snap.power.systemWatts > 0.1 {
+                            Text(String(format: "%.2f W", snap.power.systemWatts))
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundStyle(PulseTheme.amber)
+                        }
+                    }
+
+                    LiveAreaChart(
+                        primary: snap.wattsHistory,
+                        primaryColor: PulseTheme.amber,
+                        fixedMax: nil,
+                        minFloor: 25.0
+                    )
+                    .frame(height: 46)
+
+                    HStack {
+                        if snap.power.voltageVolts > 0 {
+                            Text(String(format: "%.2f V • %.2f A", snap.power.voltageVolts, snap.power.currentAmps))
+                        }
+                        Spacer()
+                        if snap.power.hasBattery {
+                            Text(String(format: "Bat %.0f%% (%@) • %d ciclos",
+                                        snap.power.batteryPercent,
+                                        snap.power.isCharging ? "Cargando" : "Batería",
+                                        snap.power.cycleCount))
+                        } else {
+                            Text("Alimentación CA directa")
+                        }
+                    }
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.55))
+                }
+            }
+            .frame(width: 355)
+        }
+    }
+
+    // MARK: - Row 2: Memory Architecture + Live Network Traffic
+
+    private var middleRow: some View {
+        HStack(alignment: .top, spacing: 14) {
+            // Memory Card
+            GlassCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent)
+                    HStack {
+                        Label("Memoria Unificada & Swap", systemImage: "memorychip.fill")
+                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Spacer()
+                        badgePill(text: "Presión \(pLabel)", color: pColor)
+                    }
+
+                    HStack(spacing: 18) {
+                        NeonArcGauge(
+                            title: "USADA",
+                            valueText: String(format: "%.0f%%", snap.memUsedPercent),
+                            subtitle: ByteFmt.memory(snap.memTotalBytes),
+                            percent: snap.memUsedPercent,
+                            gradientColors: [pColor, PulseTheme.cyan],
+                            size: 112,
+                            lineWidth: 10
+                        )
+
+                        VStack(alignment: .leading, spacing: 7) {
+                            memDetailRow(label: "Memoria de Apps", value: ByteFmt.memoryPrecise(snap.memAppBytes), color: PulseTheme.cyan)
+                            memDetailRow(label: "Memoria Wired (Kernel)", value: ByteFmt.memoryPrecise(snap.memWiredBytes), color: PulseTheme.amber)
+                            memDetailRow(label: "Comprimida", value: ByteFmt.memoryPrecise(snap.memCompressedBytes), color: PulseTheme.purple)
+                            memDetailRow(label: "Archivos en Caché", value: ByteFmt.memoryPrecise(snap.memCachedBytes), color: PulseTheme.blue)
+                            memDetailRow(label: "Disponible / Libre", value: ByteFmt.memoryPrecise(snap.memFreeBytes), color: PulseTheme.emerald)
+                            memDetailRow(label: "Swap en SSD", value: snap.swapSummaryText, color: snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
+                        }
+                    }
+
+                    MemoryBreakdownBar(
+                        appBytes: snap.memAppBytes,
+                        wiredBytes: snap.memWiredBytes,
+                        compressedBytes: snap.memCompressedBytes,
+                        totalBytes: snap.memTotalBytes
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity)
+
+            // Network Card
+            GlassCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack {
+                        Label("Tráfico de Red en Tiempo Real", systemImage: "antenna.radiowaves.left.and.right")
+                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Spacer()
+                        Text("\(snap.primaryInterface) • \(snap.primaryIP)")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+
+                    HStack(spacing: 16) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("BAJADA ACTUAL")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(PulseTheme.cyan.opacity(0.8))
+                            Text("↓ " + ByteFmt.speed(snap.netDownBytesPerSec))
+                                .font(.system(size: 19, weight: .bold, design: .monospaced))
+                                .foregroundStyle(PulseTheme.cyan)
+                            Text("Pico: \(ByteFmt.speed(snap.netPeakDownBytesPerSec)) • Sesión: \(ByteFmt.memory(snap.netTotalDownBytes))")
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.5))
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("SUBIDA ACTUAL")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(PulseTheme.orange.opacity(0.8))
+                            Text("↑ " + ByteFmt.speed(snap.netUpBytesPerSec))
+                                .font(.system(size: 19, weight: .bold, design: .monospaced))
+                                .foregroundStyle(PulseTheme.orange)
+                            Text("Pico: \(ByteFmt.speed(snap.netPeakUpBytesPerSec)) • Sesión: \(ByteFmt.memory(snap.netTotalUpBytes))")
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.5))
+                        }
+                    }
+
+                    LiveAreaChart(
+                        primary: snap.netDownHistory,
+                        secondary: snap.netUpHistory,
+                        primaryColor: PulseTheme.cyan,
+                        secondaryColor: PulseTheme.orange,
+                        fixedMax: nil,
+                        minFloor: 16384
+                    )
+                    .frame(height: 82)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: - Row 3: Disk Storage & Live I/O + Interactive Process Manager
+
+    private var bottomRow: some View {
+        HStack(alignment: .top, spacing: 14) {
+            // Disk Storage & I/O Card
+            GlassCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack {
+                        Label("Almacenamiento & Disco I/O", systemImage: "internaldrive.fill")
+                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Spacer()
+                        Text(String(format: "%.0f / %.0f IOPS", snap.diskReadIOPS, snap.diskWriteIOPS))
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+
+                    HStack {
+                        Text("Lectura: \(ByteFmt.speed(snap.diskReadBytesPerSec))")
+                            .foregroundStyle(PulseTheme.emerald)
+                        Spacer()
+                        Text("Escritura: \(ByteFmt.speed(snap.diskWriteBytesPerSec))")
+                            .foregroundStyle(PulseTheme.magenta)
+                    }
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+
+                    LiveAreaChart(
+                        primary: snap.diskReadHistory,
+                        secondary: snap.diskWriteHistory,
+                        primaryColor: PulseTheme.emerald,
+                        secondaryColor: PulseTheme.magenta,
+                        fixedMax: nil,
+                        minFloor: 65536
+                    )
+                    .frame(height: 62)
+
+                    Divider().overlay(Color.white.opacity(0.08))
+
+                    VStack(spacing: 10) {
+                        ForEach(snap.volumes) { vol in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Image(systemName: vol.isInternal ? "internaldrive.fill" : "externaldrive.fill")
+                                        .foregroundStyle(vol.isInternal ? PulseTheme.cyan : PulseTheme.amber)
+                                        .font(.system(size: 11))
+                                    Text(vol.name)
+                                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                        .foregroundStyle(.white)
+                                    Text(vol.isInternal ? "Interno" : "Externo")
+                                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.white.opacity(0.08)))
+                                        .foregroundStyle(.white.opacity(0.6))
+                                    Spacer()
+                                    Text(String(format: "%.0f%%", vol.usedPercent))
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(PulseTheme.loadColor(vol.usedPercent))
+                                }
+
+                                NeonBar(
+                                    percent: vol.usedPercent,
+                                    colors: [PulseTheme.loadColor(vol.usedPercent), PulseTheme.loadColor(vol.usedPercent).opacity(0.8)],
+                                    height: 6
+                                )
+
+                                HStack {
+                                    Text("Usado: \(ByteFmt.disk(vol.usedBytes))")
+                                    Spacer()
+                                    Text("Libre: \(ByteFmt.disk(vol.availableBytes)) de \(ByteFmt.disk(vol.totalBytes))")
+                                }
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.55))
+                            }
+                            .padding(9)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.white.opacity(0.035))
+                            )
+                        }
+                    }
+                }
+            }
+            .frame(width: 350)
+
+            // Live Process Monitor Table
+            GlassCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Label("Monitor de Procesos en Tiempo Real", systemImage: "list.bullet.rectangle.portrait.fill")
+                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+
+                        if let msg = vm.statusFeedback {
+                            Text(msg)
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(PulseTheme.amber)
+                        }
+
+                        Spacer()
+
+                        HStack(spacing: 5) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.white.opacity(0.45))
+                            TextField("Filtrar proceso...", text: $vm.searchText)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11, design: .rounded))
+                                .frame(width: 120)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.white.opacity(0.07)))
+
+                        HStack(spacing: 4) {
+                            sortPill("Top CPU", active: vm.dashboardSortByCPU) { vm.dashboardSortByCPU = true }
+                            sortPill("Top RAM", active: !vm.dashboardSortByCPU) { vm.dashboardSortByCPU = false }
+                        }
+                    }
+
+                    // Table header
+                    HStack {
+                        Text("PROCESO")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("PID")
+                            .frame(width: 56, alignment: .trailing)
+                        Text("CPU %")
+                            .frame(width: 72, alignment: .trailing)
+                        Text("MEMORIA")
+                            .frame(width: 86, alignment: .trailing)
+                        Text("ACCIÓN")
+                            .frame(width: 48, alignment: .center)
+                    }
+                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .padding(.horizontal, 6)
+
+                    let rawList = vm.dashboardSortByCPU ? snap.topCPUProcesses : snap.topMemProcesses
+                    let filtered = vm.searchText.trimmingCharacters(in: .whitespaces).isEmpty
+                        ? rawList
+                        : rawList.filter { $0.name.localizedCaseInsensitiveContains(vm.searchText) || "\($0.pid)".contains(vm.searchText) }
+
+                    VStack(spacing: 4) {
+                        ForEach(filtered.prefix(10)) { proc in
+                            HStack(spacing: 8) {
+                                HStack(spacing: 7) {
+                                    Image(nsImage: ProcessIconCache.shared.icon(for: proc.pid))
+                                        .resizable()
+                                        .frame(width: 16, height: 16)
+                                    Text(proc.name)
+                                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                        .foregroundStyle(.white.opacity(0.92))
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                Text("\(proc.pid)")
+                                    .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                                    .foregroundStyle(.white.opacity(0.48))
+                                    .frame(width: 56, alignment: .trailing)
+
+                                Text(String(format: "%.1f%%", proc.cpuPercent))
+                                    .font(.system(size: 11, weight: vm.dashboardSortByCPU ? .bold : .medium, design: .monospaced))
+                                    .foregroundStyle(proc.cpuPercent > 80 ? PulseTheme.coral : (vm.dashboardSortByCPU ? PulseTheme.cyan : .white.opacity(0.75)))
+                                    .frame(width: 72, alignment: .trailing)
+
+                                Text(ByteFmt.memoryPrecise(proc.memoryBytes))
+                                    .font(.system(size: 11, weight: !vm.dashboardSortByCPU ? .bold : .medium, design: .monospaced))
+                                    .foregroundStyle(!vm.dashboardSortByCPU ? PulseTheme.emerald : .white.opacity(0.75))
+                                    .frame(width: 86, alignment: .trailing)
+
+                                HStack {
+                                    if proc.uid == getuid() && proc.pid != getpid() {
+                                        Button {
+                                            vm.terminateProcess(proc)
+                                        } label: {
+                                            Image(systemName: "xmark.circle.fill")
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(PulseTheme.coral.opacity(0.8))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .help("Cerrar proceso \(proc.name) (SIGTERM)")
+                                    } else {
+                                        Image(systemName: "lock.fill")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(.white.opacity(0.2))
+                                            .help("Proceso del sistema o actual")
+                                    }
+                                }
+                                .frame(width: 48, alignment: .center)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.white.opacity(0.035))
+                            )
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func badgePill(text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2.5)
+            .background(Capsule().fill(color.opacity(0.16)))
+            .foregroundStyle(color)
+    }
+
+    private func speedButton(_ label: String, val: Double) -> some View {
+        let active = abs(vm.refreshInterval - val) < 0.05
+        return Button {
+            vm.setInterval(val)
+        } label: {
+            Text(label)
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(active ? PulseTheme.blue : .clear))
+                .foregroundStyle(active ? .white : .white.opacity(0.6))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sortPill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(active ? PulseTheme.blue.opacity(0.35) : Color.white.opacity(0.07)))
+                .foregroundStyle(active ? PulseTheme.cyan : .white.opacity(0.6))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func miniSubBar(title: String, pct: Double, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.65))
+                Spacer()
+                Text(String(format: "%.0f%%", pct))
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            NeonBar(percent: pct, colors: [color.opacity(0.8), color], height: 5)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.035)))
+    }
+
+    private func memDetailRow(label: String, value: String, color: Color) -> some View {
+        HStack {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(label)
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.75))
+            Spacer()
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(.white)
+        }
+    }
+}

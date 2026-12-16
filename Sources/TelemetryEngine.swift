@@ -1,0 +1,945 @@
+import Foundation
+import AppKit
+import IOKit
+
+// MARK: - Data Models
+
+struct CoreMetric: Identifiable, Sendable {
+    let id: Int
+    let label: String
+    let isPerformance: Bool
+    let usage: Double      // 0...100
+    let userPct: Double
+    let sysPct: Double
+}
+
+struct DiskVolumeMetric: Identifiable, Sendable {
+    var id: String { mountPath }
+    let name: String
+    let mountPath: String
+    let totalBytes: UInt64
+    let availableBytes: UInt64
+    let isInternal: Bool
+
+    var usedBytes: UInt64 {
+        totalBytes > availableBytes ? (totalBytes - availableBytes) : 0
+    }
+    var usedPercent: Double {
+        guard totalBytes > 0 else { return 0 }
+        return Double(usedBytes) / Double(totalBytes) * 100.0
+    }
+}
+
+struct ProcessMetric: Identifiable, Sendable {
+    var id: Int32 { pid }
+    let pid: Int32
+    let uid: UInt32
+    let name: String
+    let cpuPercent: Double
+    let memoryBytes: UInt64
+}
+
+struct GPUMetric: Sendable {
+    var model: String = "Apple GPU"
+    var deviceUtilization: Double = 0
+    var rendererUtilization: Double = 0
+    var tilerUtilization: Double = 0
+    var inUseMemoryBytes: UInt64 = 0
+    var allocMemoryBytes: UInt64 = 0
+}
+
+struct PowerThermalMetric: Sendable {
+    var systemWatts: Double = 0
+    var voltageVolts: Double = 0
+    var currentAmps: Double = 0
+    var hasBattery: Bool = false
+    var batteryPercent: Double = 100
+    var isCharging: Bool = false
+    var isPluggedIn: Bool = true
+    var cycleCount: Int = 0
+    var batteryTempCelsius: Double = 0
+    var thermalStateLabel: String = "Nominal"
+    var thermalSeverity: Int = 0 // 0=Nominal, 1=Fair, 2=Serious, 3=Critical
+}
+
+struct SystemSnapshot: Sendable {
+    var timestamp: Date = Date()
+    var chipName: String = "Apple Silicon"
+    var macModel: String = "Mac"
+    var osVersion: String = ""
+    var totalCores: Int = 0
+    var pCoreCount: Int = 0
+    var eCoreCount: Int = 0
+    var uptimeSeconds: Double = 0
+
+    // CPU
+    var cpuTotal: Double = 0
+    var cpuUser: Double = 0
+    var cpuSystem: Double = 0
+    var cpuIdle: Double = 100
+    var loadAvg1: Double = 0
+    var loadAvg5: Double = 0
+    var loadAvg15: Double = 0
+    var cores: [CoreMetric] = []
+
+    // GPU
+    var gpu: GPUMetric = GPUMetric()
+
+    // Memory
+    var memTotalBytes: UInt64 = 0
+    var memUsedBytes: UInt64 = 0
+    var memAppBytes: UInt64 = 0
+    var memWiredBytes: UInt64 = 0
+    var memCompressedBytes: UInt64 = 0
+    var memCachedBytes: UInt64 = 0
+    var memFreeBytes: UInt64 = 0
+    var swapTotalBytes: UInt64 = 0
+    var swapUsedBytes: UInt64 = 0
+    var swapoutsCount: UInt64 = 0
+    var memPressureLevel: Int = 1 // 1=Normal, 2=Warning, 4=Critical
+
+    var swapSummaryText: String {
+        if swapUsedBytes == 0 && swapTotalBytes == 0 {
+            return "0 MB (SSD sin uso • Dinámico)"
+        }
+        return "\(ByteFmt.memoryPrecise(swapUsedBytes)) / \(ByteFmt.memory(swapTotalBytes))"
+    }
+
+    var swapCompactText: String {
+        if swapUsedBytes == 0 && swapTotalBytes == 0 {
+            return "0 MB (Sin Swap)"
+        }
+        return ByteFmt.memory(swapUsedBytes)
+    }
+
+    var memUsedPercent: Double {
+        guard memTotalBytes > 0 else { return 0 }
+        return Double(memUsedBytes) / Double(memTotalBytes) * 100.0
+    }
+
+    // Network
+    var netDownBytesPerSec: Double = 0
+    var netUpBytesPerSec: Double = 0
+    var netPeakDownBytesPerSec: Double = 0
+    var netPeakUpBytesPerSec: Double = 0
+    var netTotalDownBytes: UInt64 = 0
+    var netTotalUpBytes: UInt64 = 0
+    var primaryInterface: String = "en0"
+    var primaryIP: String = "—"
+
+    // Disk
+    var diskReadBytesPerSec: Double = 0
+    var diskWriteBytesPerSec: Double = 0
+    var diskReadIOPS: Double = 0
+    var diskWriteIOPS: Double = 0
+    var volumes: [DiskVolumeMetric] = []
+
+    // Power & Thermal
+    var power: PowerThermalMetric = PowerThermalMetric()
+
+    // Processes
+    var topCPUProcesses: [ProcessMetric] = []
+    var topMemProcesses: [ProcessMetric] = []
+    var selfOneCoreCPUPercent: Double = 0
+    var selfSystemCPUPercent: Double = 0
+
+    // Rolling Histories (60 points)
+    var cpuHistory: [Double] = Array(repeating: 0, count: 60)
+    var gpuHistory: [Double] = Array(repeating: 0, count: 60)
+    var memHistory: [Double] = Array(repeating: 0, count: 60)
+    var netDownHistory: [Double] = Array(repeating: 0, count: 60)
+    var netUpHistory: [Double] = Array(repeating: 0, count: 60)
+    var diskReadHistory: [Double] = Array(repeating: 0, count: 60)
+    var diskWriteHistory: [Double] = Array(repeating: 0, count: 60)
+    var wattsHistory: [Double] = Array(repeating: 0, count: 60)
+}
+
+// MARK: - Formatting Helpers
+
+enum ByteFmt {
+    static func memory(_ bytes: UInt64) -> String {
+        let gb = Double(bytes) / 1_073_741_824.0
+        if gb >= 1.0 {
+            return String(format: "%.1f GB", gb)
+        }
+        let mb = Double(bytes) / 1_048_576.0
+        return String(format: "%.0f MB", mb)
+    }
+
+    static func memoryPrecise(_ bytes: UInt64) -> String {
+        let gb = Double(bytes) / 1_073_741_824.0
+        if gb >= 10.0 {
+            return String(format: "%.1f GB", gb)
+        } else if gb >= 1.0 {
+            return String(format: "%.2f GB", gb)
+        }
+        let mb = Double(bytes) / 1_048_576.0
+        return String(format: "%.0f MB", mb)
+    }
+
+    /// Decimal (base-1000) formatter matching macOS Finder / Disk Utility for storage volumes (GB / TB)
+    static func disk(_ bytes: UInt64) -> String {
+        let tb = Double(bytes) / 1_000_000_000_000.0
+        if tb >= 1.0 {
+            return tb >= 10.0 ? String(format: "%.1f TB", tb) : String(format: "%.2f TB", tb)
+        }
+        let gb = Double(bytes) / 1_000_000_000.0
+        if gb >= 1.0 {
+            return String(format: "%.1f GB", gb)
+        }
+        let mb = Double(bytes) / 1_000_000.0
+        return String(format: "%.0f MB", mb)
+    }
+
+    static func speed(_ bytesPerSec: Double) -> String {
+        if bytesPerSec >= 1_073_741_824 {
+            return String(format: "%.2f GB/s", bytesPerSec / 1_073_741_824)
+        } else if bytesPerSec >= 1_048_576 {
+            let mb = bytesPerSec / 1_048_576
+            return mb >= 10 ? String(format: "%.1f MB/s", mb) : String(format: "%.2f MB/s", mb)
+        } else if bytesPerSec >= 1024 {
+            return String(format: "%.0f KB/s", bytesPerSec / 1024)
+        } else {
+            return String(format: "%.0f B/s", max(0, bytesPerSec))
+        }
+    }
+
+    static func compactSpeed(_ bytesPerSec: Double) -> String {
+        if bytesPerSec >= 1_048_576 {
+            let mb = bytesPerSec / 1_048_576
+            return mb >= 10 ? String(format: "%.0fM", mb) : String(format: "%.1fM", mb)
+        } else if bytesPerSec >= 1024 {
+            return String(format: "%.0fK", bytesPerSec / 1024)
+        } else {
+            return "0K"
+        }
+    }
+
+    static func uptime(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds))
+        let days = total / 86400
+        let hours = (total % 86400) / 3600
+        let mins = (total % 3600) / 60
+        if days > 0 {
+            return "\(days)d \(hours)h \(mins)m"
+        } else if hours > 0 {
+            return "\(hours)h \(mins)m"
+        } else {
+            return "\(mins)m"
+        }
+    }
+}
+
+// MARK: - App Icon Cache for Processes
+
+@MainActor
+final class ProcessIconCache {
+    static let shared = ProcessIconCache()
+    private var cache: [Int32: NSImage] = [:]
+    private let fallbackIcon: NSImage = {
+        NSImage(systemSymbolName: "terminal.fill", accessibilityDescription: nil)
+            ?? NSWorkspace.shared.icon(for: .unixExecutable)
+    }()
+
+    func icon(for pid: Int32) -> NSImage {
+        if let existing = cache[pid] {
+            return existing
+        }
+        if cache.count > 250 {
+            cache.removeAll(keepingCapacity: true)
+        }
+        if let app = NSRunningApplication(processIdentifier: pid), let ic = app.icon {
+            cache[pid] = ic
+            return ic
+        }
+        return fallbackIcon
+    }
+}
+
+// MARK: - Telemetry Engine
+
+enum MenuBarDisplayStyle: String, CaseIterable, Identifiable {
+    case full = "Completo"
+    case compact = "Compacto"
+    case minimal = "Minimal"
+    var id: String { rawValue }
+}
+
+final class TelemetrySampler: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "com.pulsemac.telemetry", qos: .utility)
+    private var timer: DispatchSourceTimer?
+
+    // Static hardware info
+    private let chipName: String
+    private let macModel: String
+    private let osVersion: String
+    private let pCoreCount: Int
+    private let eCoreCount: Int
+    private let coreIsPerformance: [Bool]
+
+    // Previous tick states
+    private var prevUser: [UInt64] = []
+    private var prevSys: [UInt64] = []
+    private var prevIdle: [UInt64] = []
+    private var prevNice: [UInt64] = []
+
+    private var prevSampleTime: TimeInterval = 0
+    private var prevNetRx: UInt64 = 0
+    private var prevNetTx: UInt64 = 0
+    private var baseNetRx: UInt64 = 0
+    private var baseNetTx: UInt64 = 0
+    private var peakNetDown: Double = 0
+    private var peakNetUp: Double = 0
+
+    private var prevDiskReadBytes: UInt64 = 0
+    private var prevDiskWriteBytes: UInt64 = 0
+    private var prevDiskReadOps: UInt64 = 0
+    private var prevDiskWriteOps: UInt64 = 0
+
+    private var prevProcMachTime: UInt64 = 0
+    private var prevProcTicks: [Int32: UInt64] = [:]
+    private var procNameCache: [Int32: String] = [:]
+    private var tickCounter: Int = 0
+    private var cachedVolumes: [DiskVolumeMetric] = []
+    private var cachedTopCPU: [ProcessMetric] = []
+    private var cachedTopMem: [ProcessMetric] = []
+    private var cachedSelfCPU: Double = 0
+    private var cachedGPUModel: String? = nil
+    private var cachedBatteryService: io_service_t = 0
+
+    // Rolling histories
+    private var cpuHistory = Array(repeating: 0.0, count: 60)
+    private var gpuHistory = Array(repeating: 0.0, count: 60)
+    private var memHistory = Array(repeating: 0.0, count: 60)
+    private var netDownHistory = Array(repeating: 0.0, count: 60)
+    private var netUpHistory = Array(repeating: 0.0, count: 60)
+    private var diskReadHistory = Array(repeating: 0.0, count: 60)
+    private var diskWriteHistory = Array(repeating: 0.0, count: 60)
+    private var wattsHistory = Array(repeating: 0.0, count: 60)
+
+    var onSnapshot: (@Sendable (SystemSnapshot) -> Void)?
+
+    init() {
+        self.chipName = Self.sysctlString("machdep.cpu.brand_string") ?? "Apple Silicon"
+        self.macModel = Self.sysctlString("hw.model") ?? "Mac"
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        self.osVersion = "macOS \(v.majorVersion).\(v.minorVersion)"
+
+        let total = max(1, Self.sysctlInt("hw.ncpu") ?? ProcessInfo.processInfo.processorCount)
+        let pCount = Self.sysctlInt("hw.perflevel0.physicalcpu") ?? total
+        let eCount = Self.sysctlInt("hw.perflevel1.physicalcpu") ?? 0
+        self.pCoreCount = pCount
+        self.eCoreCount = eCount
+
+        var clusterFlags = Self.detectCoreClusterTypes(totalCores: total)
+        if clusterFlags.count != total {
+            // Apple Silicon places E-cores first (0..<eCount) and P-cores after (eCount..<total)
+            clusterFlags = (0..<total).map { idx in idx >= eCount }
+        }
+        self.coreIsPerformance = clusterFlags
+    }
+
+    func start(interval: TimeInterval = 1.0) {
+        queue.async { [weak self] in
+            self?.configureTimer(interval: interval)
+        }
+    }
+
+    func updateInterval(_ interval: TimeInterval) {
+        queue.async { [weak self] in
+            self?.configureTimer(interval: interval)
+        }
+    }
+
+    private func configureTimer(interval: TimeInterval) {
+        timer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        // Prime first sample immediately
+        sampleNow()
+        t.schedule(deadline: .now() + 0.25, repeating: interval, leeway: .milliseconds(50))
+        t.setEventHandler { [weak self] in
+            self?.sampleNow()
+        }
+        t.resume()
+        timer = t
+    }
+
+    private func sampleNow() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let dt = prevSampleTime > 0 ? max(0.05, now - prevSampleTime) : 0
+        prevSampleTime = now
+        tickCounter += 1
+
+        var snap = SystemSnapshot()
+        snap.timestamp = Date()
+        snap.chipName = chipName
+        snap.macModel = macModel
+        snap.osVersion = osVersion
+        snap.pCoreCount = pCoreCount
+        snap.eCoreCount = eCoreCount
+        snap.uptimeSeconds = pm_get_uptime_seconds()
+
+        // 1. CPU per-core + total
+        sampleCPU(into: &snap)
+
+        // 2. Load average
+        var loads = [Double](repeating: 0, count: 3)
+        if getloadavg(&loads, 3) == 3 {
+            snap.loadAvg1 = loads[0]
+            snap.loadAvg5 = loads[1]
+            snap.loadAvg15 = loads[2]
+        }
+
+        // 3. GPU (IOKit IOAccelerator)
+        snap.gpu = sampleGPU()
+
+        // 4. Memory (Mach VM + Swap + Pressure)
+        sampleMemory(into: &snap)
+
+        // 5. Network (getifaddrs physical interfaces)
+        sampleNetwork(dt: dt, into: &snap)
+
+        // 6. Disk I/O + Mounted Volumes (volumes refreshed every 30 ticks so external HDDs like LaCie aren't polled)
+        sampleDiskIO(dt: dt, into: &snap)
+        if cachedVolumes.isEmpty || tickCounter % 30 == 0 {
+            cachedVolumes = sampleVolumes()
+        }
+        snap.volumes = cachedVolumes
+
+        // 7. Power, Watts, Battery & Thermal
+        snap.power = samplePowerAndThermal()
+
+        // 8. Top Processes (every 3 ticks after initial prime to keep CPU overhead minimal)
+        if tickCounter <= 2 || tickCounter % 3 == 0 {
+            sampleProcesses()
+        }
+        snap.topCPUProcesses = cachedTopCPU
+        snap.topMemProcesses = cachedTopMem
+        snap.selfOneCoreCPUPercent = cachedSelfCPU
+        snap.selfSystemCPUPercent = cachedSelfCPU / Double(max(1, snap.totalCores))
+
+        // 9. Update rolling 60-point histories (only after priming tick)
+        if dt > 0 {
+            appendHistory(&cpuHistory, snap.cpuTotal)
+            appendHistory(&gpuHistory, snap.gpu.deviceUtilization)
+            appendHistory(&memHistory, snap.memUsedPercent)
+            appendHistory(&netDownHistory, snap.netDownBytesPerSec)
+            appendHistory(&netUpHistory, snap.netUpBytesPerSec)
+            appendHistory(&diskReadHistory, snap.diskReadBytesPerSec)
+            appendHistory(&diskWriteHistory, snap.diskWriteBytesPerSec)
+            appendHistory(&wattsHistory, snap.power.systemWatts)
+        }
+
+        snap.cpuHistory = cpuHistory
+        snap.gpuHistory = gpuHistory
+        snap.memHistory = memHistory
+        snap.netDownHistory = netDownHistory
+        snap.netUpHistory = netUpHistory
+        snap.diskReadHistory = diskReadHistory
+        snap.diskWriteHistory = diskWriteHistory
+        snap.wattsHistory = wattsHistory
+
+        onSnapshot?(snap)
+    }
+
+    private func appendHistory(_ array: inout [Double], _ value: Double) {
+        array.removeFirst()
+        array.append(value.isFinite ? max(0, value) : 0)
+    }
+
+    // MARK: - CPU
+
+    private func sampleCPU(into snap: inout SystemSnapshot) {
+        let maxCores: UInt32 = 128
+        var count: UInt32 = 0
+        var userArr = [UInt64](repeating: 0, count: Int(maxCores))
+        var sysArr  = [UInt64](repeating: 0, count: Int(maxCores))
+        var idleArr = [UInt64](repeating: 0, count: Int(maxCores))
+        var niceArr = [UInt64](repeating: 0, count: Int(maxCores))
+
+        guard pm_get_cpu_ticks(&count, &userArr, &sysArr, &idleArr, &niceArr, maxCores), count > 0 else {
+            return
+        }
+
+        let n = Int(count)
+        snap.totalCores = n
+
+        if prevUser.count != n {
+            prevUser = Array(userArr.prefix(n))
+            prevSys  = Array(sysArr.prefix(n))
+            prevIdle = Array(idleArr.prefix(n))
+            prevNice = Array(niceArr.prefix(n))
+        }
+
+        var totalUserDelta: UInt64 = 0
+        var totalSysDelta: UInt64 = 0
+        var totalIdleDelta: UInt64 = 0
+        var coreMetrics: [CoreMetric] = []
+        coreMetrics.reserveCapacity(n)
+
+        var eIdx = 0
+        var pIdx = 0
+
+        for i in 0..<n {
+            let du = (userArr[i] >= prevUser[i] ? userArr[i] - prevUser[i] : 0)
+                   + (niceArr[i] >= prevNice[i] ? niceArr[i] - prevNice[i] : 0)
+            let ds = sysArr[i] >= prevSys[i] ? sysArr[i] - prevSys[i] : 0
+            let di = idleArr[i] >= prevIdle[i] ? idleArr[i] - prevIdle[i] : 0
+            let dtot = du + ds + di
+
+            totalUserDelta += du
+            totalSysDelta  += ds
+            totalIdleDelta += di
+
+            let uPct = dtot > 0 ? Double(du) / Double(dtot) * 100.0 : 0
+            let sPct = dtot > 0 ? Double(ds) / Double(dtot) * 100.0 : 0
+            let usage = min(100.0, max(0.0, uPct + sPct))
+
+            let isPerf = i < coreIsPerformance.count ? coreIsPerformance[i] : true
+            let label: String
+            if eCoreCount > 0 {
+                if isPerf {
+                    pIdx += 1
+                    label = "P\(pIdx)"
+                } else {
+                    eIdx += 1
+                    label = "E\(eIdx)"
+                }
+            } else {
+                label = "C\(i + 1)"
+            }
+
+            coreMetrics.append(CoreMetric(
+                id: i,
+                label: label,
+                isPerformance: isPerf,
+                usage: usage,
+                userPct: uPct,
+                sysPct: sPct
+            ))
+
+            prevUser[i] = userArr[i]
+            prevSys[i]  = sysArr[i]
+            prevIdle[i] = idleArr[i]
+            prevNice[i] = niceArr[i]
+        }
+
+        let grandTotal = totalUserDelta + totalSysDelta + totalIdleDelta
+        if grandTotal > 0 {
+            snap.cpuUser = Double(totalUserDelta) / Double(grandTotal) * 100.0
+            snap.cpuSystem = Double(totalSysDelta) / Double(grandTotal) * 100.0
+            snap.cpuTotal = min(100.0, snap.cpuUser + snap.cpuSystem)
+            snap.cpuIdle = max(0.0, 100.0 - snap.cpuTotal)
+        }
+        snap.cores = coreMetrics
+    }
+
+    // MARK: - GPU (IOKit IOAccelerator — Direct Property Read, skips 46KB IOReportLegend!)
+
+    private func sampleGPU() -> GPUMetric {
+        var metric = GPUMetric(model: cachedGPUModel ?? chipName)
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS else {
+            return metric
+        }
+        defer { IOObjectRelease(iterator) }
+
+        var entry = IOIteratorNext(iterator)
+        while entry != 0 {
+            defer {
+                IOObjectRelease(entry)
+                entry = IOIteratorNext(iterator)
+            }
+
+            if cachedGPUModel == nil,
+               let modelStr = IORegistryEntryCreateCFProperty(entry, "model" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String,
+               !modelStr.isEmpty {
+                cachedGPUModel = modelStr
+                metric.model = modelStr
+            }
+
+            // Read ONLY "PerformanceStatistics" (~300 bytes) instead of IORegistryEntryCreateCFProperties (~46 KB!)
+            if let perf = IORegistryEntryCreateCFProperty(entry, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] {
+                if let dev = Self.doubleValue(perf["Device Utilization %"]) {
+                    metric.deviceUtilization = max(metric.deviceUtilization, min(100, dev))
+                }
+                if let ren = Self.doubleValue(perf["Renderer Utilization %"]) {
+                    metric.rendererUtilization = max(metric.rendererUtilization, min(100, ren))
+                }
+                if let til = Self.doubleValue(perf["Tiler Utilization %"]) {
+                    metric.tilerUtilization = max(metric.tilerUtilization, min(100, til))
+                }
+                if let mem = Self.uint64Value(perf["In use system memory"]) {
+                    metric.inUseMemoryBytes = max(metric.inUseMemoryBytes, mem)
+                }
+                if let alloc = Self.uint64Value(perf["Alloc system memory"]) {
+                    metric.allocMemoryBytes = max(metric.allocMemoryBytes, alloc)
+                }
+            }
+        }
+        return metric
+    }
+
+    // MARK: - Memory
+
+    private func sampleMemory(into snap: inout SystemSnapshot) {
+        var vm = pm_vm_stats_t()
+        guard pm_get_vm_stats(&vm) else { return }
+        snap.memTotalBytes = vm.total_bytes
+        snap.memUsedBytes = vm.used_bytes
+        snap.memAppBytes = vm.app_bytes
+        snap.memWiredBytes = vm.wired_bytes
+        snap.memCompressedBytes = vm.compressed_bytes
+        snap.memCachedBytes = vm.cached_bytes
+        snap.memFreeBytes = vm.free_bytes
+        snap.swapTotalBytes = vm.swap_total_bytes
+        snap.swapUsedBytes = vm.swap_used_bytes
+        snap.swapoutsCount = vm.swapouts_count
+        snap.memPressureLevel = Int(vm.pressure_level)
+    }
+
+    // MARK: - Network
+
+    private func sampleNetwork(dt: TimeInterval, into snap: inout SystemSnapshot) {
+        var net = pm_net_stats_t()
+        guard pm_get_net_stats(&net) else { return }
+
+        let iface = withUnsafePointer(to: &net.primary_iface.0) { String(cString: $0) }
+        let ip = withUnsafePointer(to: &net.primary_ip.0) { String(cString: $0) }
+        snap.primaryInterface = iface
+        snap.primaryIP = ip
+
+        if baseNetRx == 0 && baseNetTx == 0 {
+            baseNetRx = net.rx_bytes
+            baseNetTx = net.tx_bytes
+            prevNetRx = net.rx_bytes
+            prevNetTx = net.tx_bytes
+        } else if dt > 0 {
+            let drx = net.rx_bytes >= prevNetRx ? net.rx_bytes - prevNetRx : 0
+            let dtx = net.tx_bytes >= prevNetTx ? net.tx_bytes - prevNetTx : 0
+            let downSpeed = Double(drx) / dt
+            let upSpeed = Double(dtx) / dt
+            snap.netDownBytesPerSec = downSpeed
+            snap.netUpBytesPerSec = upSpeed
+            peakNetDown = max(peakNetDown, downSpeed)
+            peakNetUp = max(peakNetUp, upSpeed)
+            prevNetRx = net.rx_bytes
+            prevNetTx = net.tx_bytes
+        }
+
+        snap.netPeakDownBytesPerSec = peakNetDown
+        snap.netPeakUpBytesPerSec = peakNetUp
+        snap.netTotalDownBytes = net.rx_bytes >= baseNetRx ? (net.rx_bytes - baseNetRx) : net.rx_bytes
+        snap.netTotalUpBytes = net.tx_bytes >= baseNetTx ? (net.tx_bytes - baseNetTx) : net.tx_bytes
+    }
+
+    // MARK: - Disk I/O & Volumes
+
+    private func sampleDiskIO(dt: TimeInterval, into snap: inout SystemSnapshot) {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator) == KERN_SUCCESS else {
+            return
+        }
+        defer { IOObjectRelease(iterator) }
+
+        var totalReadBytes: UInt64 = 0
+        var totalWriteBytes: UInt64 = 0
+        var totalReadOps: UInt64 = 0
+        var totalWriteOps: UInt64 = 0
+
+        var entry = IOIteratorNext(iterator)
+        while entry != 0 {
+            defer {
+                IOObjectRelease(entry)
+                entry = IOIteratorNext(iterator)
+            }
+
+            if let cfStats = IORegistryEntryCreateCFProperty(entry, "Statistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] {
+                totalReadBytes  += Self.uint64Value(cfStats["Bytes (Read)"]) ?? 0
+                totalWriteBytes += Self.uint64Value(cfStats["Bytes (Write)"]) ?? 0
+                totalReadOps    += Self.uint64Value(cfStats["Operations (Read)"]) ?? 0
+                totalWriteOps   += Self.uint64Value(cfStats["Operations (Write)"]) ?? 0
+            }
+        }
+
+        if prevDiskReadBytes == 0 && prevDiskWriteBytes == 0 {
+            prevDiskReadBytes = totalReadBytes
+            prevDiskWriteBytes = totalWriteBytes
+            prevDiskReadOps = totalReadOps
+            prevDiskWriteOps = totalWriteOps
+        } else if dt > 0 {
+            let dr = totalReadBytes >= prevDiskReadBytes ? totalReadBytes - prevDiskReadBytes : 0
+            let dw = totalWriteBytes >= prevDiskWriteBytes ? totalWriteBytes - prevDiskWriteBytes : 0
+            let dro = totalReadOps >= prevDiskReadOps ? totalReadOps - prevDiskReadOps : 0
+            let dwo = totalWriteOps >= prevDiskWriteOps ? totalWriteOps - prevDiskWriteOps : 0
+
+            snap.diskReadBytesPerSec = Double(dr) / dt
+            snap.diskWriteBytesPerSec = Double(dw) / dt
+            snap.diskReadIOPS = Double(dro) / dt
+            snap.diskWriteIOPS = Double(dwo) / dt
+
+            prevDiskReadBytes = totalReadBytes
+            prevDiskWriteBytes = totalWriteBytes
+            prevDiskReadOps = totalReadOps
+            prevDiskWriteOps = totalWriteOps
+        }
+    }
+
+    private func sampleVolumes() -> [DiskVolumeMetric] {
+        // Fast keys without volumeAvailableCapacityForImportantUsageKey on external drives (avoids CacheDelete XPC & HDD wakeups)
+        let basicKeys: [URLResourceKey] = [
+            .volumeNameKey,
+            .volumeTotalCapacityKey,
+            .volumeAvailableCapacityKey,
+            .volumeIsInternalKey
+        ]
+        guard let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: basicKeys, options: [.skipHiddenVolumes]) else {
+            return []
+        }
+
+        var result: [DiskVolumeMetric] = []
+        var seenCapacities = Set<String>()
+
+        for url in urls {
+            let path = url.path
+            if path.hasPrefix("/System/Volumes/") || path.hasPrefix("/private/") || path.hasPrefix("/dev") {
+                continue
+            }
+            guard let vals = try? url.resourceValues(forKeys: Set(basicKeys)),
+                  let total = vals.volumeTotalCapacity, total > 1_000_000_000 else {
+                continue
+            }
+            if total < 4_000_000_000 && path.hasPrefix("/Volumes/") {
+                continue
+            }
+
+            var avail = vals.volumeAvailableCapacity.map { UInt64(max(0, $0)) } ?? 0
+            // Only ask APFS purgeable capacity on root internal drive "/"
+            if path == "/",
+               let rootImp = (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage,
+               rootImp > 0 {
+                avail = max(avail, UInt64(rootImp))
+            }
+            if avail == 0 {
+                var sfs = statfs()
+                if statfs(path, &sfs) == 0 {
+                    avail = UInt64(sfs.f_bavail) * UInt64(sfs.f_bsize)
+                }
+            }
+            let name = vals.volumeName ?? url.lastPathComponent
+            let isInternal = vals.volumeIsInternal ?? (path == "/")
+
+            let dedupKey = "\(name)-\(total)"
+            if seenCapacities.contains(dedupKey) { continue }
+            seenCapacities.insert(dedupKey)
+
+            result.append(DiskVolumeMetric(
+                name: name,
+                mountPath: path,
+                totalBytes: UInt64(total),
+                availableBytes: min(UInt64(total), avail),
+                isInternal: isInternal
+            ))
+        }
+
+        return result.sorted { a, b in
+            if a.mountPath == "/" { return true }
+            if b.mountPath == "/" { return false }
+            return a.totalBytes > b.totalBytes
+        }
+    }
+
+    // MARK: - Power, Watts, Battery & Thermal
+
+    private func samplePowerAndThermal() -> PowerThermalMetric {
+        var out = PowerThermalMetric()
+
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal:
+            out.thermalStateLabel = "Nominal"
+            out.thermalSeverity = 0
+        case .fair:
+            out.thermalStateLabel = "Templado"
+            out.thermalSeverity = 1
+        case .serious:
+            out.thermalStateLabel = "Caliente"
+            out.thermalSeverity = 2
+        case .critical:
+            out.thermalStateLabel = "Crítico"
+            out.thermalSeverity = 3
+        @unknown default:
+            out.thermalStateLabel = "Nominal"
+            out.thermalSeverity = 0
+        }
+
+        if cachedBatteryService == 0 {
+            cachedBatteryService = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        }
+        let service = cachedBatteryService
+        guard service != 0 else { return out }
+
+        // Read targeted properties directly instead of copying full IOReportLegend dictionary
+        out.isPluggedIn = (IORegistryEntryCreateCFProperty(service, "ExternalConnected" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) ?? true
+        out.isCharging = (IORegistryEntryCreateCFProperty(service, "IsCharging" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) ?? false
+
+        let maxCap = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "MaxCapacity" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0
+        if maxCap > 0 {
+            out.hasBattery = true
+            let curCap = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "CurrentCapacity" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0
+            out.batteryPercent = min(100, max(0, (curCap / maxCap) * 100.0))
+            out.cycleCount = Int(Self.doubleValue(IORegistryEntryCreateCFProperty(service, "CycleCount" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0)
+        }
+
+        if let telemetry = IORegistryEntryCreateCFProperty(service, "PowerTelemetryData" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] {
+            if let loadMw = Self.doubleValue(telemetry["SystemLoad"]), loadMw > 0 {
+                out.systemWatts = loadMw / 1000.0
+            } else if let powerInMw = Self.doubleValue(telemetry["SystemPowerIn"]), powerInMw > 0 {
+                out.systemWatts = powerInMw / 1000.0
+            }
+            if let mv = Self.doubleValue(telemetry["SystemVoltageIn"]), mv > 0 {
+                out.voltageVolts = mv / 1000.0
+            }
+            if let ma = Self.doubleValue(telemetry["SystemCurrentIn"]), ma > 0 {
+                out.currentAmps = ma / 1000.0
+            }
+        }
+
+        if out.systemWatts == 0, out.hasBattery,
+           let vMv = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "Voltage" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()), vMv > 0,
+           let aMa = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "InstantAmperage" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) {
+            out.voltageVolts = vMv / 1000.0
+            out.currentAmps = abs(aMa) / 1000.0
+            out.systemWatts = out.voltageVolts * out.currentAmps
+        }
+
+        return out
+    }
+
+    // MARK: - Processes
+
+    private func sampleProcesses() {
+        let maxProcs = 1024
+        var raw = [pm_proc_raw_t](repeating: pm_proc_raw_t(), count: maxProcs)
+        var machNow: UInt64 = 0
+        let count = Int(pm_sample_processes(&raw, Int32(maxProcs), &machNow))
+        guard count > 0 else { return }
+
+        let deltaWallTicks = (prevProcMachTime > 0 && machNow > prevProcMachTime)
+            ? (machNow - prevProcMachTime)
+            : 0
+
+        var nextTicks: [Int32: UInt64] = [:]
+        nextTicks.reserveCapacity(count)
+
+        var metrics: [ProcessMetric] = []
+        metrics.reserveCapacity(count)
+
+        if procNameCache.count > 2048 {
+            procNameCache.removeAll(keepingCapacity: true)
+        }
+
+        let myPid = getpid()
+        var myCPU = 0.0
+
+        for i in 0..<count {
+            var item = raw[i]
+            let pid = item.pid
+            nextTicks[pid] = item.cpu_mach_ticks
+
+            var cpuPct = 0.0
+            if deltaWallTicks > 0, let prev = prevProcTicks[pid], item.cpu_mach_ticks >= prev {
+                let dProc = item.cpu_mach_ticks - prev
+                cpuPct = Double(dProc) / Double(deltaWallTicks) * 100.0
+            }
+            if pid == myPid {
+                myCPU = cpuPct
+            }
+
+            let name: String
+            if let cached = procNameCache[pid] {
+                name = cached
+            } else {
+                var buf = [CChar](repeating: 0, count: 256)
+                if pm_resolve_pid_name(pid, &buf, 256) {
+                    name = String(cString: buf)
+                } else {
+                    name = withUnsafePointer(to: &item.comm.0) { String(cString: $0) }
+                }
+                if !name.isEmpty {
+                    procNameCache[pid] = name
+                }
+            }
+            if name.isEmpty { continue }
+
+            metrics.append(ProcessMetric(
+                pid: pid,
+                uid: item.uid,
+                name: name,
+                cpuPercent: min(Double(pCoreCount + eCoreCount + 16) * 100.0, max(0, cpuPct)),
+                memoryBytes: item.memory_bytes
+            ))
+        }
+
+        prevProcMachTime = machNow
+        prevProcTicks = nextTicks
+        cachedSelfCPU = myCPU
+
+        cachedTopCPU = Array(metrics.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(12))
+        cachedTopMem = Array(metrics.sorted { $0.memoryBytes > $1.memoryBytes }.prefix(12))
+    }
+
+    // MARK: - Low-level Sysctl & IODeviceTree Helpers
+
+    private static func sysctlString(_ name: String) -> String? {
+        var size: Int = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+        var buf = [CChar](repeating: 0, count: size)
+        guard sysctlbyname(name, &buf, &size, nil, 0) == 0 else { return nil }
+        return String(cString: buf)
+    }
+
+    private static func sysctlInt(_ name: String) -> Int? {
+        var val: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        if sysctlbyname(name, &val, &size, nil, 0) == 0 {
+            return Int(val)
+        }
+        return nil
+    }
+
+    private static func detectCoreClusterTypes(totalCores: Int) -> [Bool] {
+        var result: [Bool] = []
+        for idx in 0..<totalCores {
+            let path = "IODeviceTree:/cpus/cpu\(idx)"
+            let entry = IORegistryEntryFromPath(kIOMainPortDefault, path)
+            guard entry != 0 else { return [] }
+            defer { IOObjectRelease(entry) }
+
+            if let data = IORegistryEntryCreateCFProperty(entry, "cluster-type" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Data,
+               let str = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .controlCharacters.union(.whitespaces)) {
+                result.append(str.hasPrefix("P"))
+            } else {
+                return []
+            }
+        }
+        return result
+    }
+
+    private static func doubleValue(_ any: Any?) -> Double? {
+        if let n = any as? NSNumber { return n.doubleValue }
+        if let d = any as? Double { return d }
+        if let i = any as? Int { return Double(i) }
+        if let i64 = any as? Int64 { return Double(i64) }
+        return nil
+    }
+
+    private static func uint64Value(_ any: Any?) -> UInt64? {
+        if let n = any as? NSNumber {
+            let v = n.int64Value
+            return v >= 0 ? UInt64(v) : 0
+        }
+        if let u = any as? UInt64 { return u }
+        if let i = any as? Int { return i >= 0 ? UInt64(i) : 0 }
+        return nil
+    }
+}
