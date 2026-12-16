@@ -161,7 +161,7 @@ struct PopoverView: View {
                     size: 102
                 )
                 Spacer(minLength: 0)
-                let (_, ramColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent)
+                let (_, ramColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent, swapUsedBytes: snap.swapUsedBytes)
                 NeonArcGauge(
                     title: "RAM",
                     valueText: String(format: "%.0f%%", snap.memUsedPercent),
@@ -208,7 +208,7 @@ struct PopoverView: View {
                 // Memory Ribbon
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent)
+                        let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent, swapUsedBytes: snap.swapUsedBytes)
                         Text("Memoria: \(ByteFmt.memoryPrecise(snap.memUsedBytes)) / \(ByteFmt.memory(snap.memTotalBytes))")
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.88))
@@ -225,13 +225,15 @@ struct PopoverView: View {
                         appBytes: snap.memAppBytes,
                         wiredBytes: snap.memWiredBytes,
                         compressedBytes: snap.memCompressedBytes,
+                        cachedBytes: snap.memCachedBytes,
                         totalBytes: snap.memTotalBytes
                     )
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 9) {
                         legendDot(color: PulseTheme.cyan, text: "Apps \(ByteFmt.memory(snap.memAppBytes))")
                         legendDot(color: PulseTheme.amber, text: "Wired \(ByteFmt.memory(snap.memWiredBytes))")
                         legendDot(color: PulseTheme.purple, text: "Comp \(ByteFmt.memory(snap.memCompressedBytes))")
+                        legendDot(color: PulseTheme.blue, text: "Caché \(ByteFmt.memory(snap.memCachedBytes))")
                         Spacer()
                         Text("Swap \(snap.swapCompactText)")
                             .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -355,6 +357,23 @@ struct PopoverView: View {
     private var footerControls: some View {
         HStack(spacing: 8) {
             Menu {
+                Section("Paleta de Color Pro") {
+                    ForEach(ThemePresetID.allCases.filter { $0 != .custom }) { preset in
+                        Button {
+                            vm.selectThemePreset(preset)
+                        } label: {
+                            if vm.visualSettings.preset == preset {
+                                Label(preset.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(preset.displayName)
+                            }
+                        }
+                    }
+                    Button("Personalizar a medida...") {
+                        vm.showStudioPanel = true
+                        vm.openDashboard()
+                    }
+                }
                 Section("Estilo en Barra de Menú") {
                     ForEach(MenuBarDisplayStyle.allCases) { style in
                         Button {

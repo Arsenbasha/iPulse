@@ -24,18 +24,22 @@ final class AppViewModel: ObservableObject {
     @Published var searchText: String = ""
     @Published var statusFeedback: String? = nil
 
-    // Widgets State
+    // Widgets & Pro Visual Theme State
     @Published var widgetConfigs: [DesktopWidgetKind: DesktopWidgetConfig] = [:]
     @Published var widgetsFloatingHUD: Bool = false
     @Published var widgetsClickThrough: Bool = false
     @Published var widgetsOpacity: Double = 0.88
     @Published var showPopoverWidgets: Bool = false
+    @Published var visualSettings: ProVisualSettings = ProVisualSettings()
+    @Published var showStudioPanel: Bool = false
 
     fileprivate weak var delegate: AppDelegate?
     private let sampler = TelemetrySampler()
     private let defaultsKey = "com.pulsemac.widgets.v1"
+    private let themeDefaultsKey = "com.ipulse.visualSettings.v1"
 
     init() {
+        loadVisualSettings()
         loadWidgetPreferences()
     }
 
@@ -153,6 +157,67 @@ final class AppViewModel: ObservableObject {
 
     func arrangeWidgetsOnDesktop() {
         delegate?.arrangeWidgets()
+    }
+
+    // MARK: - Pro Visual Theme Actions
+
+    func selectThemePreset(_ preset: ThemePresetID) {
+        if preset != .custom {
+            visualSettings.customPalette = ThemePalette.preset(preset)
+        }
+        visualSettings.preset = preset
+        applyAndSaveVisualSettings()
+    }
+
+    func updateCustomColor(_ mutate: (inout ThemePalette) -> Void) {
+        if visualSettings.preset != .custom {
+            visualSettings.customPalette = visualSettings.activePalette
+            visualSettings.preset = .custom
+        }
+        mutate(&visualSettings.customPalette)
+        applyAndSaveVisualSettings()
+    }
+
+    func updateVisualSettings(_ mutate: (inout ProVisualSettings) -> Void) {
+        mutate(&visualSettings)
+        applyAndSaveVisualSettings()
+    }
+
+    func setGlassOpacity(_ val: Double) {
+        widgetsOpacity = val
+        visualSettings.cardGlassOpacity = val
+        UserDefaults.standard.set(val, forKey: "\(defaultsKey).opacity")
+        applyAndSaveVisualSettings()
+    }
+
+    func resetVisualSettings() {
+        visualSettings = ProVisualSettings()
+        widgetsOpacity = 0.88
+        UserDefaults.standard.set(0.88, forKey: "\(defaultsKey).opacity")
+        applyAndSaveVisualSettings()
+    }
+
+    private func loadVisualSettings() {
+        if let data = UserDefaults.standard.data(forKey: themeDefaultsKey),
+           let decoded = try? JSONDecoder().decode(ProVisualSettings.self, from: data) {
+            visualSettings = decoded
+            widgetsOpacity = decoded.cardGlassOpacity
+            PulseTheme.settings = decoded
+        }
+    }
+
+    private func applyAndSaveVisualSettings() {
+        PulseTheme.settings = visualSettings
+        MenuBarRenderer.invalidateCache()
+        if let data = try? JSONEncoder().encode(visualSettings) {
+            UserDefaults.standard.set(data, forKey: themeDefaultsKey)
+        }
+        if let del = delegate {
+            del.applyThemeToWindows()
+            del.refreshStatusBarImage(with: del.currentSnapshot)
+            // Trigger redraw on active feeds so Canvas charts & bars immediately reflect new palette/style
+            del.pushSnapshotToVisibleSurfaces()
+        }
     }
 
     private func loadWidgetPreferences() {
@@ -310,6 +375,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         widgetManager.syncAllWidgets()
     }
 
+    func applyThemeToWindows() {
+        dashboardWindow?.backgroundColor = viewModel.visualSettings.activePalette.canvasBg.nsColor
+    }
+
+    func pushSnapshotToVisibleSurfaces() {
+        if popover.isShown {
+            viewModel.popoverFeed.snapshot = currentSnapshot
+        }
+        if let win = dashboardWindow, win.isVisible, !win.isMiniaturized {
+            viewModel.dashboardFeed.snapshot = currentSnapshot
+        }
+        if widgetManager.hasVisibleWidgets {
+            viewModel.widgetFeed.snapshot = currentSnapshot
+        }
+    }
+
     func arrangeWidgets() {
         widgetManager.resetPositionsToDesktopGrid()
     }
@@ -367,7 +448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         win.title = "iPulse — Monitor de Rendimiento & Widgets en Tiempo Real"
         win.titlebarAppearsTransparent = true
-        win.backgroundColor = NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.09, alpha: 1.0)
+        win.backgroundColor = viewModel.visualSettings.activePalette.canvasBg.nsColor
         win.appearance = NSAppearance(named: .darkAqua)
         win.collectionBehavior = [.moveToActiveSpace]
         win.minSize = NSSize(width: 980, height: 700)

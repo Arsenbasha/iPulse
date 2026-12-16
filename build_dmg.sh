@@ -22,6 +22,7 @@ swiftc -O -whole-module-optimization \
     -parse-as-library \
     -import-objc-header "$PROJECT_DIR/Sources/Bridge.h" \
     "$PROJECT_DIR/Sources/TelemetryEngine.swift" \
+    "$PROJECT_DIR/Sources/ThemeManager.swift" \
     "$PROJECT_DIR/Sources/VisualComponents.swift" \
     "$PROJECT_DIR/Sources/DesktopWidgets.swift" \
     "$PROJECT_DIR/Sources/WidgetWindowManager.swift" \
@@ -58,9 +59,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>1.1.0</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

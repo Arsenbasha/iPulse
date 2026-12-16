@@ -129,7 +129,13 @@ static inline bool pm_get_vm_stats(pm_vm_stats_t *out) {
         used = out->total_bytes;
     }
     out->used_bytes = used;
-    out->free_bytes = (out->total_bytes > used) ? (out->total_bytes - used) : 0;
+    uint64_t availableTotal = (out->total_bytes > used) ? (out->total_bytes - used) : 0;
+    // Clamp cached_bytes to availableTotal so Apps + Wired + Compressed + Cached + PureFree == Total RAM exactly!
+    if (out->cached_bytes > availableTotal) {
+        out->cached_bytes = availableTotal;
+    }
+    // free_bytes represents total Available RAM (Cached + Pure Free, matching Activity Monitor), while pure unallocated RAM is availableTotal - cached_bytes
+    out->free_bytes = availableTotal;
 
     struct xsw_usage swapUsage;
     size_t swapLen = sizeof(swapUsage);

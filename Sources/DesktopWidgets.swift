@@ -38,6 +38,7 @@ enum DesktopWidgetKind: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    @MainActor
     var accentColor: Color {
         switch self {
         case .allInOne: return PulseTheme.cyan
@@ -720,7 +721,7 @@ struct DesktopWidgetRootView: View {
 
     @ViewBuilder
     private var memoryStorageContent: some View {
-        let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent)
+        let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent, swapUsedBytes: snap.swapUsedBytes)
         switch size {
         case .small:
             VStack(spacing: 6) {
@@ -745,11 +746,13 @@ struct DesktopWidgetRootView: View {
             }
 
         case .medium:
+            let usedGB = Double(snap.memUsedBytes) / 1_073_741_824.0
+            let totGB = Double(snap.memTotalBytes) / 1_073_741_824.0
             HStack(spacing: 12) {
                 NeonArcGauge(
-                    title: "RAM",
+                    title: "USADA",
                     valueText: String(format: "%.0f%%", snap.memUsedPercent),
-                    subtitle: ByteFmt.memory(snap.memTotalBytes),
+                    subtitle: String(format: "%.1f/%.0f GB", usedGB, totGB),
                     percent: snap.memUsedPercent,
                     gradientColors: [pColor, PulseTheme.cyan],
                     size: 102,
@@ -757,38 +760,42 @@ struct DesktopWidgetRootView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 5) {
-                    miniKV("Apps", ByteFmt.memoryPrecise(snap.memAppBytes), PulseTheme.cyan)
-                    miniKV("Wired", ByteFmt.memoryPrecise(snap.memWiredBytes), PulseTheme.amber)
-                    miniKV("Comp.", ByteFmt.memoryPrecise(snap.memCompressedBytes), PulseTheme.purple)
+                    miniKV("Apps", ByteFmt.memoryAligned(snap.memAppBytes), PulseTheme.cyan)
+                    miniKV("Wired", ByteFmt.memoryAligned(snap.memWiredBytes), PulseTheme.amber)
+                    miniKV("Comp.", ByteFmt.memoryAligned(snap.memCompressedBytes), PulseTheme.purple)
                     miniKV("Swap", snap.swapCompactText, snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
 
                     MemoryBreakdownBar(
                         appBytes: snap.memAppBytes,
                         wiredBytes: snap.memWiredBytes,
                         compressedBytes: snap.memCompressedBytes,
+                        cachedBytes: snap.memCachedBytes,
                         totalBytes: snap.memTotalBytes
                     )
                 }
             }
 
         case .large:
+            let usedGB = Double(snap.memUsedBytes) / 1_073_741_824.0
+            let totGB = Double(snap.memTotalBytes) / 1_073_741_824.0
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     NeonArcGauge(
                         title: "USADA",
                         valueText: String(format: "%.0f%%", snap.memUsedPercent),
-                        subtitle: ByteFmt.memory(snap.memTotalBytes),
+                        subtitle: String(format: "%.1f/%.0f GB", usedGB, totGB),
                         percent: snap.memUsedPercent,
                         gradientColors: [pColor, PulseTheme.cyan],
                         size: 94,
                         lineWidth: 8
                     )
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        miniKV("Apps", ByteFmt.memoryPrecise(snap.memAppBytes), PulseTheme.cyan)
-                        miniKV("Wired", ByteFmt.memoryPrecise(snap.memWiredBytes), PulseTheme.amber)
-                        miniKV("Comprimida", ByteFmt.memoryPrecise(snap.memCompressedBytes), PulseTheme.purple)
-                        miniKV("Libre", ByteFmt.memoryPrecise(snap.memFreeBytes), PulseTheme.emerald)
+                    VStack(alignment: .leading, spacing: 3.5) {
+                        miniKV("Apps", ByteFmt.memoryAligned(snap.memAppBytes), PulseTheme.cyan)
+                        miniKV("Wired", ByteFmt.memoryAligned(snap.memWiredBytes), PulseTheme.amber)
+                        miniKV("Comprimida", ByteFmt.memoryAligned(snap.memCompressedBytes), PulseTheme.purple)
+                        miniKV("Caché Purg.", ByteFmt.memoryAligned(snap.memCachedBytes), PulseTheme.blue)
+                        miniKV("Disponible", ByteFmt.memoryAligned(snap.memFreeBytes), PulseTheme.emerald)
                         miniKV("Swap SSD", snap.swapCompactText, snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
                     }
                 }
@@ -797,6 +804,7 @@ struct DesktopWidgetRootView: View {
                     appBytes: snap.memAppBytes,
                     wiredBytes: snap.memWiredBytes,
                     compressedBytes: snap.memCompressedBytes,
+                    cachedBytes: snap.memCachedBytes,
                     totalBytes: snap.memTotalBytes
                 )
 

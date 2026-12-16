@@ -29,6 +29,9 @@ struct DashboardView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 14) {
                     topHeaderBar
+                    if vm.showStudioPanel {
+                        StudioCustomizerCard(vm: vm).equatable()
+                    }
                     WidgetGalleryCard(vm: vm, compact: false).equatable()
                     heroRow
                     middleRow
@@ -120,6 +123,25 @@ struct DashboardView: View {
                 }
                 .padding(3)
                 .background(Capsule().fill(Color.white.opacity(0.07)))
+
+                // Studio Customizer Toggle
+                Button {
+                    vm.showStudioPanel.toggle()
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "paintpalette.fill")
+                        Text("Temas")
+                    }
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(
+                        Capsule().fill(vm.showStudioPanel ? PulseTheme.purple.opacity(0.32) : Color.white.opacity(0.08))
+                    )
+                    .foregroundStyle(vm.showStudioPanel ? PulseTheme.cyan : .white.opacity(0.88))
+                }
+                .buttonStyle(.plain)
+                .help("Abrir Estudio Visual Pro: paletas de colores, colores personalizados, estilo de gráficas y barra de menú")
 
                 // Floating HUD Toggle
                 Button {
@@ -298,35 +320,40 @@ struct DashboardView: View {
 
     private var middleRow: some View {
         HStack(alignment: .top, spacing: 14) {
-            // Memory Card
+            // Memory Card (Exact 100%-sum breakdown: Apps + Wired + Compressed + Purgable Cache + Pure Free == Total RAM)
             GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
-                    let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent)
+                    let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent, swapUsedBytes: snap.swapUsedBytes)
                     HStack {
                         Label("Memoria Unificada & Swap", systemImage: "memorychip.fill")
                             .font(.system(size: 13.5, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
                         Spacer()
+                        Text("Disponible: \(ByteFmt.memoryAligned(snap.memFreeBytes))")
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.55))
                         badgePill(text: "Presión \(pLabel)", color: pColor)
                     }
 
                     HStack(spacing: 18) {
+                        let usedGB = Double(snap.memUsedBytes) / 1_073_741_824.0
+                        let totGB = Double(snap.memTotalBytes) / 1_073_741_824.0
                         NeonArcGauge(
                             title: "USADA",
                             valueText: String(format: "%.0f%%", snap.memUsedPercent),
-                            subtitle: ByteFmt.memory(snap.memTotalBytes),
+                            subtitle: String(format: "%.1f/%.0f GB", usedGB, totGB),
                             percent: snap.memUsedPercent,
                             gradientColors: [pColor, PulseTheme.cyan],
-                            size: 112,
+                            size: 114,
                             lineWidth: 10
                         )
 
-                        VStack(alignment: .leading, spacing: 7) {
-                            memDetailRow(label: "Memoria de Apps", value: ByteFmt.memoryPrecise(snap.memAppBytes), color: PulseTheme.cyan)
-                            memDetailRow(label: "Memoria Wired (Kernel)", value: ByteFmt.memoryPrecise(snap.memWiredBytes), color: PulseTheme.amber)
-                            memDetailRow(label: "Comprimida", value: ByteFmt.memoryPrecise(snap.memCompressedBytes), color: PulseTheme.purple)
-                            memDetailRow(label: "Archivos en Caché", value: ByteFmt.memoryPrecise(snap.memCachedBytes), color: PulseTheme.blue)
-                            memDetailRow(label: "Disponible / Libre", value: ByteFmt.memoryPrecise(snap.memFreeBytes), color: PulseTheme.emerald)
+                        VStack(alignment: .leading, spacing: 6.5) {
+                            memDetailRow(label: "Memoria de Apps", value: ByteFmt.memoryAligned(snap.memAppBytes), color: PulseTheme.cyan)
+                            memDetailRow(label: "Memoria Wired (Kernel)", value: ByteFmt.memoryAligned(snap.memWiredBytes), color: PulseTheme.amber)
+                            memDetailRow(label: "Comprimida", value: ByteFmt.memoryAligned(snap.memCompressedBytes), color: PulseTheme.purple)
+                            memDetailRow(label: "Caché Purgable (Reclamable)", value: ByteFmt.memoryAligned(snap.memCachedBytes), color: PulseTheme.blue)
+                            memDetailRow(label: "RAM Libre (Sin asignar)", value: ByteFmt.memoryAligned(snap.memPureFreeBytes), color: PulseTheme.emerald)
                             memDetailRow(label: "Swap en SSD", value: snap.swapSummaryText, color: snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
                         }
                     }
@@ -335,6 +362,7 @@ struct DashboardView: View {
                         appBytes: snap.memAppBytes,
                         wiredBytes: snap.memWiredBytes,
                         compressedBytes: snap.memCompressedBytes,
+                        cachedBytes: snap.memCachedBytes,
                         totalBytes: snap.memTotalBytes
                     )
                 }
@@ -556,7 +584,10 @@ struct DashboardView: View {
                                     .foregroundStyle(.white.opacity(0.48))
                                     .frame(width: 56, alignment: .trailing)
 
-                                Text(String(format: "%.1f%%", proc.cpuPercent))
+                                let dispCPU = vm.visualSettings.processTotalSystemScale
+                                    ? (proc.cpuPercent / Double(max(1, snap.totalCores)))
+                                    : proc.cpuPercent
+                                Text(String(format: "%.1f%%", dispCPU))
                                     .font(.system(size: 11, weight: vm.dashboardSortByCPU ? .bold : .medium, design: .monospaced))
                                     .foregroundStyle(proc.cpuPercent > 80 ? PulseTheme.coral : (vm.dashboardSortByCPU ? PulseTheme.cyan : .white.opacity(0.75)))
                                     .frame(width: 72, alignment: .trailing)

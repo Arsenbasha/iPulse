@@ -92,17 +92,22 @@ struct SystemSnapshot: Sendable {
     var memWiredBytes: UInt64 = 0
     var memCompressedBytes: UInt64 = 0
     var memCachedBytes: UInt64 = 0
-    var memFreeBytes: UInt64 = 0
+    var memFreeBytes: UInt64 = 0 // Total Available = memCachedBytes + memPureFreeBytes
     var swapTotalBytes: UInt64 = 0
     var swapUsedBytes: UInt64 = 0
     var swapoutsCount: UInt64 = 0
     var memPressureLevel: Int = 1 // 1=Normal, 2=Warning, 4=Critical
 
+    /// Pure unallocated RAM (so Apps + Wired + Compressed + Cached + PureFree == Total 100%)
+    var memPureFreeBytes: UInt64 {
+        memFreeBytes > memCachedBytes ? (memFreeBytes - memCachedBytes) : 0
+    }
+
     var swapSummaryText: String {
         if swapUsedBytes == 0 && swapTotalBytes == 0 {
             return "0 MB (SSD sin uso • Dinámico)"
         }
-        return "\(ByteFmt.memoryPrecise(swapUsedBytes)) / \(ByteFmt.memory(swapTotalBytes))"
+        return "\(ByteFmt.memoryAligned(swapUsedBytes)) / \(ByteFmt.memoryAligned(swapTotalBytes))"
     }
 
     var swapCompactText: String {
@@ -171,6 +176,16 @@ enum ByteFmt {
         if gb >= 10.0 {
             return String(format: "%.1f GB", gb)
         } else if gb >= 1.0 {
+            return String(format: "%.2f GB", gb)
+        }
+        let mb = Double(bytes) / 1_048_576.0
+        return String(format: "%.0f MB", mb)
+    }
+
+    /// Consistent 2-decimal GB formatter so vertical columns and "X.XX GB / Y.YY GB" pairs align cleanly
+    static func memoryAligned(_ bytes: UInt64) -> String {
+        let gb = Double(bytes) / 1_073_741_824.0
+        if gb >= 0.95 {
             return String(format: "%.2f GB", gb)
         }
         let mb = Double(bytes) / 1_048_576.0

@@ -10,6 +10,10 @@ Descarga **`iPulse.dmg`** desde la sección **[Releases](../../releases/latest)*
 
 ## Características principales
 
+- **Estudio Visual Pro & Personalización Total**:
+  - **6 Paletas Pro integradas** (*Cyberpunk Neon*, *Apple Graphite*, *Matrix Phosphor*, *Sunset Synth*, *Arctic Nord* y *ROG Crimson*) + **Paleta Personalizada** con selectores de color nativos a medida.
+  - **3 estilos de renderizado de gráficas en GPU** (*Curva Suave Bezier*, *Línea Técnica* y *Barras Digitales*), control de *Grid*, *Glow Neón*, *Opacidad de Cristal* (`40%–100%`) y escala de CPU por núcleo o por sistema total.
+  - **Módulos de Barra de Menú configurables**: activa o desactiva individualmente *Mini-Barras*, *CPU*, *GPU*, *RAM*, *Vatios* y *Red*.
 - **Barra de Menú en Tiempo Real (`NSStatusItem`)**:
   - 3 modos visuales seleccionables (*Completo*, *Compacto* y *Minimal*) renderizados en Retina con dígitos monoespaciados y caché de imagen.
   - Desplegable rápido con medidores circulares de neón (**CPU, GPU, RAM**), ecualizador por núcleos (`P-Cores` y `E-Cores`), tráfico de red, discos y Top Procesos.
