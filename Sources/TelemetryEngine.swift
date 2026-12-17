@@ -52,8 +52,24 @@ struct ProcessMetric: Identifiable, Sendable {
     let pid: Int32
     let uid: UInt32
     let name: String
+    let displayName: String
+    let groupKey: String
+    let groupTitle: String
+    let bundleIconID: String?
     let cpuPercent: Double
     let memoryBytes: UInt64
+}
+
+struct GroupedProcessMetric: Identifiable, Sendable {
+    var id: String { groupKey }
+    let groupKey: String
+    let title: String
+    let bundleIconID: String?
+    let representativePID: Int32
+    let processCount: Int
+    let totalCPUPercent: Double
+    let totalMemoryBytes: UInt64
+    let children: [ProcessMetric]
 }
 
 struct GPUMetric: Sendable {
@@ -176,6 +192,8 @@ struct SystemSnapshot: Sendable {
     // Processes
     var topCPUProcesses: [ProcessMetric] = []
     var topMemProcesses: [ProcessMetric] = []
+    var groupedCPUProcesses: [GroupedProcessMetric] = []
+    var groupedMemProcesses: [GroupedProcessMetric] = []
     var selfOneCoreCPUPercent: Double = 0
     var selfSystemCPUPercent: Double = 0
 
@@ -289,21 +307,36 @@ enum ByteFmt {
 @MainActor
 final class ProcessIconCache {
     static let shared = ProcessIconCache()
-    private var cache: [Int32: NSImage] = [:]
+    private var pidCache: [Int32: NSImage] = [:]
+    private var bundleCache: [String: NSImage] = [:]
     private let fallbackIcon: NSImage = {
         NSImage(systemSymbolName: "terminal.fill", accessibilityDescription: nil)
             ?? NSWorkspace.shared.icon(for: .unixExecutable)
     }()
 
-    func icon(for pid: Int32) -> NSImage {
-        if let existing = cache[pid] {
+    func icon(for pid: Int32, bundleID: String? = nil) -> NSImage {
+        if let bid = bundleID {
+            if let cached = bundleCache[bid] {
+                return cached
+            }
+            if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first, let ic = running.icon {
+                bundleCache[bid] = ic
+                return ic
+            }
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
+                let ic = NSWorkspace.shared.icon(forFile: url.path)
+                bundleCache[bid] = ic
+                return ic
+            }
+        }
+        if let existing = pidCache[pid] {
             return existing
         }
-        if cache.count > 250 {
-            cache.removeAll(keepingCapacity: true)
+        if pidCache.count > 250 {
+            pidCache.removeAll(keepingCapacity: true)
         }
         if let app = NSRunningApplication(processIdentifier: pid), let ic = app.icon {
-            cache[pid] = ic
+            pidCache[pid] = ic
             return ic
         }
         return fallbackIcon
@@ -353,10 +386,13 @@ final class TelemetrySampler: @unchecked Sendable {
     private var prevProcMachTime: UInt64 = 0
     private var prevProcTicks: [Int32: UInt64] = [:]
     private var procNameCache: [Int32: String] = [:]
+    private var procOriginCache: [Int32: (display: String, groupKey: String, groupTitle: String, bundleID: String?)] = [:]
     private var tickCounter: Int = 0
     private var cachedVolumes: [DiskVolumeMetric] = []
     private var cachedTopCPU: [ProcessMetric] = []
     private var cachedTopMem: [ProcessMetric] = []
+    private var cachedGroupedCPU: [GroupedProcessMetric] = []
+    private var cachedGroupedMem: [GroupedProcessMetric] = []
     private var cachedSelfCPU: Double = 0
     private var cachedGPUModel: String? = nil
     private var cachedBatteryService: io_service_t = 0
@@ -493,6 +529,8 @@ final class TelemetrySampler: @unchecked Sendable {
         }
         snap.topCPUProcesses = cachedTopCPU
         snap.topMemProcesses = cachedTopMem
+        snap.groupedCPUProcesses = cachedGroupedCPU
+        snap.groupedMemProcesses = cachedGroupedMem
         snap.selfOneCoreCPUPercent = cachedSelfCPU
         snap.selfSystemCPUPercent = cachedSelfCPU / Double(max(1, snap.totalCores))
 
@@ -984,6 +1022,7 @@ final class TelemetrySampler: @unchecked Sendable {
 
         if procNameCache.count > 2048 {
             procNameCache.removeAll(keepingCapacity: true)
+            procOriginCache.removeAll(keepingCapacity: true)
         }
 
         let myPid = getpid()
@@ -1019,10 +1058,16 @@ final class TelemetrySampler: @unchecked Sendable {
             }
             if name.isEmpty { continue }
 
+            let origin = resolveProcessOrigin(pid: pid, rawName: name)
+
             metrics.append(ProcessMetric(
                 pid: pid,
                 uid: item.uid,
                 name: name,
+                displayName: origin.display,
+                groupKey: origin.groupKey,
+                groupTitle: origin.groupTitle,
+                bundleIconID: origin.bundleID,
                 cpuPercent: min(Double(pCoreCount + eCoreCount + 16) * 100.0, max(0, cpuPct)),
                 memoryBytes: item.memory_bytes
             ))
@@ -1032,8 +1077,102 @@ final class TelemetrySampler: @unchecked Sendable {
         prevProcTicks = nextTicks
         cachedSelfCPU = myCPU
 
-        cachedTopCPU = Array(metrics.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(12))
-        cachedTopMem = Array(metrics.sorted { $0.memoryBytes > $1.memoryBytes }.prefix(12))
+        cachedTopCPU = Array(metrics.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(14))
+        cachedTopMem = Array(metrics.sorted { $0.memoryBytes > $1.memoryBytes }.prefix(14))
+
+        // Aggregate processes sharing the exact same origin (e.g. Safari WebContent, Chrome Helpers, VS Code Helpers)
+        var buckets: [String: [ProcessMetric]] = [:]
+        buckets.reserveCapacity(metrics.count)
+        for m in metrics {
+            buckets[m.groupKey, default: []].append(m)
+        }
+
+        var grouped: [GroupedProcessMetric] = []
+        grouped.reserveCapacity(buckets.count)
+        for (key, list) in buckets {
+            let sortedChildren = list.sorted { $0.memoryBytes > $1.memoryBytes }
+            guard let first = sortedChildren.first else { continue }
+            let sumCPU = list.reduce(0.0) { $0 + $1.cpuPercent }
+            let sumMem = list.reduce(0 as UInt64) { $0 + $1.memoryBytes }
+            grouped.append(GroupedProcessMetric(
+                groupKey: key,
+                title: first.groupTitle,
+                bundleIconID: first.bundleIconID,
+                representativePID: first.pid,
+                processCount: list.count,
+                totalCPUPercent: sumCPU,
+                totalMemoryBytes: sumMem,
+                children: Array(sortedChildren.prefix(8))
+            ))
+        }
+
+        cachedGroupedCPU = Array(grouped.sorted { $0.totalCPUPercent > $1.totalCPUPercent }.prefix(14))
+        cachedGroupedMem = Array(grouped.sorted { $0.totalMemoryBytes > $1.totalMemoryBytes }.prefix(14))
+    }
+
+    private func resolveProcessOrigin(pid: Int32, rawName: String) -> (display: String, groupKey: String, groupTitle: String, bundleID: String?) {
+        if let cached = procOriginCache[pid] {
+            return cached
+        }
+
+        var display = rawName
+        var groupKey = "proc:\(rawName)"
+        var groupTitle = rawName
+        var bundleID: String? = nil
+
+        if rawName.hasPrefix("com.apple.WebKit.") {
+            let locName = NSRunningApplication(processIdentifier: pid)?.localizedName ?? ""
+            let lowerLoc = locName.lowercased()
+            if lowerLoc.contains("safari") {
+                display = "Safari • Contenido Web"
+                groupKey = "webkit:safari"
+                groupTitle = "Safari • Contenido Web"
+                bundleID = "com.apple.Safari"
+            } else if lowerLoc.contains("mail") {
+                display = "Mail • Contenido Web"
+                groupKey = "webkit:mail"
+                groupTitle = "Mail • Contenido Web"
+                bundleID = "com.apple.mail"
+            } else if !locName.isEmpty {
+                display = locName
+                groupKey = "webkit:\(locName)"
+                groupTitle = locName
+            } else {
+                display = "WebKit • Contenido Web"
+                groupKey = "webkit:generic"
+                groupTitle = "WebKit • Contenido Web"
+                bundleID = "com.apple.Safari"
+            }
+        } else if rawName.hasPrefix("Google Chrome Helper") {
+            display = "Google Chrome • Pestañas/Render"
+            groupKey = "helper:chrome"
+            groupTitle = "Google Chrome • Pestañas"
+            bundleID = "com.google.Chrome"
+        } else if rawName.hasPrefix("Brave Browser Helper") {
+            display = "Brave • Pestañas/Render"
+            groupKey = "helper:brave"
+            groupTitle = "Brave • Pestañas"
+            bundleID = "com.brave.Browser"
+        } else if rawName.hasPrefix("Arc Helper") {
+            display = "Arc • Pestañas/Render"
+            groupKey = "helper:arc"
+            groupTitle = "Arc • Pestañas"
+            bundleID = "company.thebrowser.Browser"
+        } else if rawName.hasPrefix("Microsoft Edge Helper") {
+            display = "Edge • Pestañas/Render"
+            groupKey = "helper:edge"
+            groupTitle = "Edge • Pestañas"
+            bundleID = "com.microsoft.edgemac"
+        } else if rawName.hasPrefix("Code Helper") || rawName.hasPrefix("Electron Helper") {
+            let base = rawName.components(separatedBy: " (").first ?? rawName
+            display = rawName
+            groupKey = "helper:\(base)"
+            groupTitle = base
+        }
+
+        let res = (display, groupKey, groupTitle, bundleID)
+        procOriginCache[pid] = res
+        return res
     }
 
     // MARK: - Low-level Sysctl & IODeviceTree Helpers

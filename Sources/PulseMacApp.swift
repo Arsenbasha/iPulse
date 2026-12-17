@@ -49,6 +49,8 @@ final class AppViewModel: ObservableObject {
     @Published var alwaysOnTop: Bool = false
     @Published var popoverSortByCPU: Bool = true
     @Published var dashboardSortByCPU: Bool = true
+    @Published var groupProcessesByOrigin: Bool = true
+    @Published var hoveredProcessGroupKey: String? = nil
     @Published var searchText: String = ""
     @Published var statusFeedback: String? = nil
 

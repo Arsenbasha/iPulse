@@ -327,22 +327,22 @@ struct PopoverView: View {
                     }
                 }
 
-                let list = vm.popoverSortByCPU ? snap.topCPUProcesses : snap.topMemProcesses
-                ForEach(list.prefix(4)) { proc in
+                let list = vm.popoverSortByCPU ? snap.groupedCPUProcesses : snap.groupedMemProcesses
+                ForEach(list.prefix(4)) { grp in
                     HStack(spacing: 7) {
-                        Image(nsImage: ProcessIconCache.shared.icon(for: proc.pid))
+                        Image(nsImage: ProcessIconCache.shared.icon(for: grp.representativePID, bundleID: grp.bundleIconID))
                             .resizable()
                             .frame(width: 15, height: 15)
-                        Text(proc.name)
+                        Text(grp.processCount > 1 ? "\(grp.title) (\(grp.processCount))" : grp.title)
                             .font(.system(size: 10.5, weight: .medium, design: .rounded))
                             .foregroundStyle(.white.opacity(0.9))
                             .lineLimit(1)
                         Spacer()
-                        Text(String(format: "%.1f%%", proc.cpuPercent))
+                        Text(String(format: "%.1f%%", grp.totalCPUPercent))
                             .font(.system(size: 10, weight: vm.popoverSortByCPU ? .bold : .regular, design: .monospaced))
                             .foregroundStyle(vm.popoverSortByCPU ? PulseTheme.cyan : .white.opacity(0.55))
                             .frame(width: 48, alignment: .trailing)
-                        Text(ByteFmt.memory(proc.memoryBytes))
+                        Text(ByteFmt.memory(grp.totalMemoryBytes))
                             .font(.system(size: 10, weight: !vm.popoverSortByCPU ? .bold : .regular, design: .monospaced))
                             .foregroundStyle(!vm.popoverSortByCPU ? PulseTheme.emerald : .white.opacity(0.55))
                             .frame(width: 58, alignment: .trailing)

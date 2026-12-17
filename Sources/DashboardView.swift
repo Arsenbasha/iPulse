@@ -662,6 +662,9 @@ struct DashboardView: View {
                         .background(Capsule().fill(Color.white.opacity(0.07)))
 
                         HStack(spacing: 4) {
+                            sortPill(vm.groupProcessesByOrigin ? "Agrupado" : "Individual", active: vm.groupProcessesByOrigin) {
+                                vm.groupProcessesByOrigin.toggle()
+                            }
                             sortPill("Top CPU", active: vm.dashboardSortByCPU) { vm.dashboardSortByCPU = true }
                             sortPill("Top RAM", active: !vm.dashboardSortByCPU) { vm.dashboardSortByCPU = false }
                         }
@@ -669,9 +672,9 @@ struct DashboardView: View {
 
                     // Table header
                     HStack {
-                        Text("PROCESO")
+                        Text("PROCESO / ORIGEN")
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text("PID")
+                        Text(vm.groupProcessesByOrigin ? "INST." : "PID")
                             .frame(width: 56, alignment: .trailing)
                         Text("CPU %")
                             .frame(width: 72, alignment: .trailing)
@@ -684,69 +687,82 @@ struct DashboardView: View {
                     .foregroundStyle(.white.opacity(0.45))
                     .padding(.horizontal, 6)
 
-                    let rawList = vm.dashboardSortByCPU ? snap.topCPUProcesses : snap.topMemProcesses
-                    let filtered = vm.searchText.trimmingCharacters(in: .whitespaces).isEmpty
-                        ? rawList
-                        : rawList.filter { $0.name.localizedCaseInsensitiveContains(vm.searchText) || "\($0.pid)".contains(vm.searchText) }
+                    if vm.groupProcessesByOrigin {
+                        let rawGroups = vm.dashboardSortByCPU ? snap.groupedCPUProcesses : snap.groupedMemProcesses
+                        let filteredGroups = vm.searchText.trimmingCharacters(in: .whitespaces).isEmpty
+                            ? rawGroups
+                            : rawGroups.filter { $0.title.localizedCaseInsensitiveContains(vm.searchText) }
 
-                    VStack(spacing: 4) {
-                        ForEach(filtered.prefix(10)) { proc in
-                            HStack(spacing: 8) {
-                                HStack(spacing: 7) {
-                                    Image(nsImage: ProcessIconCache.shared.icon(for: proc.pid))
-                                        .resizable()
-                                        .frame(width: 16, height: 16)
-                                    Text(proc.name)
-                                        .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                                        .foregroundStyle(.white.opacity(0.92))
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                                Text("\(proc.pid)")
-                                    .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                                    .foregroundStyle(.white.opacity(0.48))
-                                    .frame(width: 56, alignment: .trailing)
-
-                                let dispCPU = vm.visualSettings.processTotalSystemScale
-                                    ? (proc.cpuPercent / Double(max(1, snap.totalCores)))
-                                    : proc.cpuPercent
-                                Text(String(format: "%.1f%%", dispCPU))
-                                    .font(.system(size: 11, weight: vm.dashboardSortByCPU ? .bold : .medium, design: .monospaced))
-                                    .foregroundStyle(proc.cpuPercent > 80 ? PulseTheme.coral : (vm.dashboardSortByCPU ? PulseTheme.cyan : .white.opacity(0.75)))
-                                    .frame(width: 72, alignment: .trailing)
-
-                                Text(ByteFmt.memoryPrecise(proc.memoryBytes))
-                                    .font(.system(size: 11, weight: !vm.dashboardSortByCPU ? .bold : .medium, design: .monospaced))
-                                    .foregroundStyle(!vm.dashboardSortByCPU ? PulseTheme.emerald : .white.opacity(0.75))
-                                    .frame(width: 86, alignment: .trailing)
-
-                                HStack {
-                                    if proc.uid == getuid() && proc.pid != getpid() {
-                                        Button {
-                                            vm.terminateProcess(proc)
-                                        } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .font(.system(size: 12))
-                                                .foregroundStyle(PulseTheme.coral.opacity(0.8))
-                                        }
-                                        .buttonStyle(.plain)
-                                        .help("Cerrar proceso \(proc.name) (SIGTERM)")
-                                    } else {
-                                        Image(systemName: "lock.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.white.opacity(0.2))
-                                            .help("Proceso del sistema o actual")
-                                    }
-                                }
-                                .frame(width: 48, alignment: .center)
+                        VStack(spacing: 4) {
+                            ForEach(filteredGroups.prefix(10)) { grp in
+                                groupedProcessRow(grp: grp, accentCPU: vm.dashboardSortByCPU)
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.white.opacity(0.035))
-                            )
+                        }
+                    } else {
+                        let rawList = vm.dashboardSortByCPU ? snap.topCPUProcesses : snap.topMemProcesses
+                        let filtered = vm.searchText.trimmingCharacters(in: .whitespaces).isEmpty
+                            ? rawList
+                            : rawList.filter { $0.displayName.localizedCaseInsensitiveContains(vm.searchText) || $0.name.localizedCaseInsensitiveContains(vm.searchText) || "\($0.pid)".contains(vm.searchText) }
+
+                        VStack(spacing: 4) {
+                            ForEach(filtered.prefix(10)) { proc in
+                                HStack(spacing: 8) {
+                                    HStack(spacing: 7) {
+                                        Image(nsImage: ProcessIconCache.shared.icon(for: proc.pid, bundleID: proc.bundleIconID))
+                                            .resizable()
+                                            .frame(width: 16, height: 16)
+                                        Text(proc.displayName)
+                                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                            .foregroundStyle(.white.opacity(0.92))
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Text("\(proc.pid)")
+                                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                                        .foregroundStyle(.white.opacity(0.48))
+                                        .frame(width: 56, alignment: .trailing)
+
+                                    let dispCPU = vm.visualSettings.processTotalSystemScale
+                                        ? (proc.cpuPercent / Double(max(1, snap.totalCores)))
+                                        : proc.cpuPercent
+                                    Text(String(format: "%.1f%%", dispCPU))
+                                        .font(.system(size: 11, weight: vm.dashboardSortByCPU ? .bold : .medium, design: .monospaced))
+                                        .foregroundStyle(proc.cpuPercent > 80 ? PulseTheme.coral : (vm.dashboardSortByCPU ? PulseTheme.cyan : .white.opacity(0.75)))
+                                        .frame(width: 72, alignment: .trailing)
+
+                                    Text(ByteFmt.memoryPrecise(proc.memoryBytes))
+                                        .font(.system(size: 11, weight: !vm.dashboardSortByCPU ? .bold : .medium, design: .monospaced))
+                                        .foregroundStyle(!vm.dashboardSortByCPU ? PulseTheme.emerald : .white.opacity(0.75))
+                                        .frame(width: 86, alignment: .trailing)
+
+                                    HStack {
+                                        if proc.uid == getuid() && proc.pid != getpid() {
+                                            Button {
+                                                vm.terminateProcess(proc)
+                                            } label: {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .font(.system(size: 12))
+                                                    .foregroundStyle(PulseTheme.coral.opacity(0.8))
+                                            }
+                                            .buttonStyle(.plain)
+                                            .help("Cerrar proceso \(proc.displayName) (SIGTERM)")
+                                        } else {
+                                            Image(systemName: "lock.fill")
+                                                .font(.system(size: 10))
+                                                .foregroundStyle(.white.opacity(0.2))
+                                                .help("Proceso del sistema o actual")
+                                        }
+                                    }
+                                    .frame(width: 48, alignment: .center)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.white.opacity(0.035))
+                                )
+                            }
                         }
                     }
                 }
@@ -801,6 +817,119 @@ struct DashboardView: View {
             set: { _ in }
         ), arrowEdge: .top) {
             coreHoverInspector(core: core)
+        }
+    }
+
+    private func groupedProcessRow(grp: GroupedProcessMetric, accentCPU: Bool) -> some View {
+        let hovered = (vm.hoveredProcessGroupKey == grp.groupKey && grp.processCount > 1)
+        let dispCPU = vm.visualSettings.processTotalSystemScale
+            ? (grp.totalCPUPercent / Double(max(1, snap.totalCores)))
+            : grp.totalCPUPercent
+
+        return HStack(spacing: 8) {
+            HStack(spacing: 7) {
+                Image(nsImage: ProcessIconCache.shared.icon(for: grp.representativePID, bundleID: grp.bundleIconID))
+                    .resizable()
+                    .frame(width: 16, height: 16)
+                Text(grp.title)
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .lineLimit(1)
+                if grp.processCount > 1 {
+                    Text("\(grp.processCount) proc")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
+                        .foregroundStyle(PulseTheme.cyan)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(grp.processCount > 1 ? "×\(grp.processCount)" : "\(grp.representativePID)")
+                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.48))
+                .frame(width: 56, alignment: .trailing)
+
+            Text(String(format: "%.1f%%", dispCPU))
+                .font(.system(size: 11, weight: accentCPU ? .bold : .medium, design: .monospaced))
+                .foregroundStyle(grp.totalCPUPercent > 80 ? PulseTheme.coral : (accentCPU ? PulseTheme.cyan : .white.opacity(0.75)))
+                .frame(width: 72, alignment: .trailing)
+
+            Text(ByteFmt.memoryAligned(grp.totalMemoryBytes))
+                .font(.system(size: 11, weight: !accentCPU ? .bold : .medium, design: .monospaced))
+                .foregroundStyle(!accentCPU ? PulseTheme.emerald : .white.opacity(0.75))
+                .frame(width: 86, alignment: .trailing)
+
+            HStack {
+                if let first = grp.children.first, first.uid == getuid() && first.pid != getpid() {
+                    Button {
+                        vm.terminateProcess(first)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(PulseTheme.coral.opacity(0.8))
+                    }
+                    .buttonStyle(.plain)
+                    .help(grp.processCount > 1 ? "Cerrar proceso principal (\(first.pid))" : "Cerrar proceso (SIGTERM)")
+                } else {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.2))
+                }
+            }
+            .frame(width: 48, alignment: .center)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(hovered ? PulseTheme.cyan.opacity(0.10) : Color.white.opacity(0.035))
+        )
+        .contentShape(Rectangle())
+        .onHover { h in
+            if grp.processCount > 1 {
+                vm.hoveredProcessGroupKey = h ? grp.groupKey : (vm.hoveredProcessGroupKey == grp.groupKey ? nil : vm.hoveredProcessGroupKey)
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { vm.hoveredProcessGroupKey == grp.groupKey && grp.processCount > 1 },
+            set: { _ in }
+        ), arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Image(nsImage: ProcessIconCache.shared.icon(for: grp.representativePID, bundleID: grp.bundleIconID))
+                        .resizable()
+                        .frame(width: 16, height: 16)
+                    Text("\(grp.title) — \(grp.processCount) procesos")
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text(ByteFmt.memoryAligned(grp.totalMemoryBytes))
+                        .font(.system(size: 11.5, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(PulseTheme.emerald)
+                }
+                Divider().overlay(Color.white.opacity(0.1))
+                ForEach(grp.children.prefix(6)) { child in
+                    HStack {
+                        Text("PID \(child.pid)")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.55))
+                        Spacer()
+                        Text(String(format: "%.1f%% CPU", child.cpuPercent))
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(PulseTheme.cyan)
+                        Text(ByteFmt.memoryAligned(child.memoryBytes))
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(PulseTheme.emerald)
+                            .frame(width: 68, alignment: .trailing)
+                    }
+                }
+            }
+            .padding(12)
+            .frame(width: 270)
+            .background(PulseTheme.cardBg)
+            .preferredColorScheme(.dark)
         }
     }
 
