@@ -115,37 +115,55 @@ struct GPUDetailView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            // Unified VRAM Card
+            // Unified VRAM Card (Live VRAM Chart + 2x2 Metric Grid)
             GlassCard(padding: 16) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Memoria Gráfica Unificada (Metal)", systemImage: "memorychip.fill")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-
+                VStack(alignment: .leading, spacing: 11) {
                     let alloc = max(1, snap.gpu.allocMemoryBytes)
                     let inUsePct = min(100.0, Double(snap.gpu.inUseMemoryBytes) / Double(alloc) * 100.0)
+                    let ramSharePct = snap.memTotalBytes > 0 ? (Double(snap.gpu.inUseMemoryBytes) / Double(snap.memTotalBytes) * 100.0) : 0
 
                     HStack {
-                        Text("En uso activo vs Asignada por Driver")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.7))
+                        Label("Memoria Gráfica Unificada (Metal)", systemImage: "memorychip.fill")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
                         Spacer()
-                        Text(String(format: "%.0f%%", inUsePct))
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        Text(String(format: "%.1f%% de RAM", ramSharePct))
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(PulseTheme.purple.opacity(0.18)))
                             .foregroundStyle(PulseTheme.purple)
                     }
 
-                    NeonBar(percent: inUsePct, colors: [PulseTheme.purple, PulseTheme.magenta], height: 7)
-
-                    VStack(spacing: 8) {
-                        kvRow("VRAM en uso actual", ByteFmt.memoryAligned(snap.gpu.inUseMemoryBytes), PulseTheme.purple)
-                        kvRow("Memoria asignada (Alloc)", ByteFmt.memoryAligned(snap.gpu.allocMemoryBytes), PulseTheme.blue)
-                        kvRow("Tiled Scene Buffer", ByteFmt.memory(snap.gpu.tiledSceneBytes), PulseTheme.cyan)
-                        kvRow("Parameter Buffer (PB)", ByteFmt.memory(snap.gpu.allocatedPBBytes), PulseTheme.emerald)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text("VRAM Activa vs Asignada (\(String(format: "%.0f%%", inUsePct)))")
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.7))
+                            Spacer()
+                            Text("\(ByteFmt.memoryAligned(snap.gpu.inUseMemoryBytes)) / \(ByteFmt.memoryAligned(snap.gpu.allocMemoryBytes))")
+                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.white)
+                        }
+                        NeonBar(percent: inUsePct, colors: [PulseTheme.purple, PulseTheme.magenta], height: 6)
                     }
-                    .padding(.top, 2)
 
-                    Spacer(minLength: 0)
+                    LiveAreaChart(
+                        primary: snap.gpuVRAMHistory,
+                        primaryColor: PulseTheme.purple,
+                        fixedMax: nil,
+                        minFloor: 512.0
+                    )
+                    .frame(height: 62)
+
+                    HStack(spacing: 8) {
+                        vramMiniBox("VRAM EN USO", ByteFmt.memoryAligned(snap.gpu.inUseMemoryBytes), PulseTheme.purple)
+                        vramMiniBox("DRIVER ALLOC", ByteFmt.memoryAligned(snap.gpu.allocMemoryBytes), PulseTheme.blue)
+                    }
+                    HStack(spacing: 8) {
+                        vramMiniBox("TILED SCENE", ByteFmt.memory(snap.gpu.tiledSceneBytes), PulseTheme.cyan)
+                        vramMiniBox("PARAM BUFFER", ByteFmt.memory(snap.gpu.allocatedPBBytes), PulseTheme.emerald)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -264,6 +282,20 @@ struct GPUDetailView: View {
                 .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(.white)
         }
+    }
+
+    private func vramMiniBox(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.5))
+            Text(value)
+                .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                .foregroundStyle(color)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.035)))
     }
 
     private func energyTile(title: String, value: String, sub: String, color: Color) -> some View {

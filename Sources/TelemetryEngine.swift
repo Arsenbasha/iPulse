@@ -179,6 +179,7 @@ struct SystemSnapshot: Sendable {
     var eClusterHistory: [Double] = Array(repeating: 0, count: 60)
     var cpuTempHistory: [Double] = Array(repeating: 0, count: 60)
     var gpuHistory: [Double] = Array(repeating: 0, count: 60)
+    var gpuVRAMHistory: [Double] = Array(repeating: 0, count: 60)
     var memHistory: [Double] = Array(repeating: 0, count: 60)
     var netDownHistory: [Double] = Array(repeating: 0, count: 60)
     var netUpHistory: [Double] = Array(repeating: 0, count: 60)
@@ -361,6 +362,7 @@ final class TelemetrySampler: @unchecked Sendable {
     private var eClusterHistory = Array(repeating: 0.0, count: 60)
     private var cpuTempHistory = Array(repeating: 0.0, count: 60)
     private var gpuHistory = Array(repeating: 0.0, count: 60)
+    private var gpuVRAMHistory = Array(repeating: 0.0, count: 60)
     private var memHistory = Array(repeating: 0.0, count: 60)
     private var netDownHistory = Array(repeating: 0.0, count: 60)
     private var netUpHistory = Array(repeating: 0.0, count: 60)
@@ -487,6 +489,7 @@ final class TelemetrySampler: @unchecked Sendable {
             appendHistory(&eClusterHistory, snap.eClusterUsage)
             appendHistory(&cpuTempHistory, snap.cpuDieTempCelsius)
             appendHistory(&gpuHistory, snap.gpu.deviceUtilization)
+            appendHistory(&gpuVRAMHistory, Double(snap.gpu.inUseMemoryBytes) / 1_048_576.0) // MB
             appendHistory(&memHistory, snap.memUsedPercent)
             appendHistory(&netDownHistory, snap.netDownBytesPerSec)
             appendHistory(&netUpHistory, snap.netUpBytesPerSec)
@@ -500,6 +503,7 @@ final class TelemetrySampler: @unchecked Sendable {
         snap.eClusterHistory = eClusterHistory
         snap.cpuTempHistory = cpuTempHistory
         snap.gpuHistory = gpuHistory
+        snap.gpuVRAMHistory = gpuVRAMHistory
         snap.memHistory = memHistory
         snap.netDownHistory = netDownHistory
         snap.netUpHistory = netUpHistory
