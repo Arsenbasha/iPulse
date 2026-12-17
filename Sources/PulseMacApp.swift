@@ -13,12 +13,14 @@ final class TelemetryFeed: ObservableObject {
 enum DashboardTab: String, CaseIterable, Identifiable {
     case overview = "Vista General"
     case cpu = "CPU & Núcleos"
+    case gpu = "GPU & Energía"
 
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .overview: return "rectangle.3.group.fill"
         case .cpu: return "cpu.fill"
+        case .gpu: return "sparkles.tv.fill"
         }
     }
 }
@@ -33,6 +35,8 @@ final class AppViewModel: ObservableObject {
 
     @Published var selectedTab: DashboardTab = .overview
     @Published var hoveredCoreID: Int? = nil
+    @Published var hoveredGPUInspector: Bool = false
+    @Published var hoveredPowerInspector: Bool = false
     @Published var cpuFilterText: String = ""
     @Published var menuBarStyle: MenuBarDisplayStyle = .full
     @Published var refreshInterval: Double = 1.0

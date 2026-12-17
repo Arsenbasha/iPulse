@@ -63,6 +63,8 @@ struct GPUMetric: Sendable {
     var tilerUtilization: Double = 0
     var inUseMemoryBytes: UInt64 = 0
     var allocMemoryBytes: UInt64 = 0
+    var tiledSceneBytes: UInt64 = 0
+    var allocatedPBBytes: UInt64 = 0
 }
 
 struct PowerThermalMetric: Sendable {
@@ -682,6 +684,12 @@ final class TelemetrySampler: @unchecked Sendable {
                 }
                 if let alloc = Self.uint64Value(perf["Alloc system memory"]) {
                     metric.allocMemoryBytes = max(metric.allocMemoryBytes, alloc)
+                }
+                if let tiled = Self.uint64Value(perf["TiledSceneBytes"]) {
+                    metric.tiledSceneBytes = max(metric.tiledSceneBytes, tiled)
+                }
+                if let pb = Self.uint64Value(perf["Allocated PB Size"]) {
+                    metric.allocatedPBBytes = max(metric.allocatedPBBytes, pb)
                 }
             }
         }

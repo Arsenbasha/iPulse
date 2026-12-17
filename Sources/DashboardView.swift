@@ -34,6 +34,8 @@ struct DashboardView: View {
                     }
                     if vm.selectedTab == .cpu {
                         CPUDetailView(vm: vm, feed: feed)
+                    } else if vm.selectedTab == .gpu {
+                        GPUDetailView(vm: vm, feed: feed)
                     } else {
                         WidgetGalleryCard(vm: vm, compact: false).equatable()
                         heroRow
@@ -218,7 +220,7 @@ struct DashboardView: View {
 
     private var heroRow: some View {
         HStack(alignment: .top, spacing: 14) {
-            // CPU Card (62% width — Click opens dedicated CPU & Cores tab, hover each core for Temp & Force)
+            // CPU Card (Equal height with GPU Card)
             GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .center) {
@@ -277,18 +279,28 @@ struct DashboardView: View {
                             coreTileItem(core: core)
                         }
                     }
+
+                    Spacer(minLength: 0)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            // GPU & Power Card
+            // GPU & Power Card (Equal height, Click opens GPU & Energy tab, Hover for live Popover)
             GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label("GPU & Energía del Sistema", systemImage: "sparkles.tv.fill")
-                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
+                            HStack(spacing: 7) {
+                                Label("GPU & Energía del Sistema", systemImage: "sparkles.tv.fill")
+                                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text("Abrir pestaña →")
+                                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(PulseTheme.purple.opacity(0.18)))
+                                    .foregroundStyle(PulseTheme.purple)
+                            }
                             Text("\(snap.gpu.model) • VRAM Activa \(ByteFmt.memory(snap.gpu.inUseMemoryBytes))")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.58))
@@ -305,6 +317,12 @@ struct DashboardView: View {
                                 )
                             )
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .gpu
+                        }
+                    }
 
                     LiveAreaChart(
                         primary: snap.gpuHistory,
@@ -312,55 +330,93 @@ struct DashboardView: View {
                         fixedMax: 100.0
                     )
                     .frame(height: 82)
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        vm.hoveredGPUInspector = hovering
+                    }
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .gpu
+                        }
+                    }
+                    .popover(isPresented: Binding(
+                        get: { vm.hoveredGPUInspector },
+                        set: { _ in }
+                    ), arrowEdge: .leading) {
+                        gpuHoverInspector()
+                    }
 
                     HStack(spacing: 10) {
                         miniSubBar(title: "Renderer", pct: snap.gpu.rendererUtilization, color: PulseTheme.purple)
                         miniSubBar(title: "Tiler", pct: snap.gpu.tilerUtilization, color: PulseTheme.magenta)
                     }
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        vm.hoveredGPUInspector = hovering
+                    }
 
                     Divider().overlay(Color.white.opacity(0.08))
 
-                    // Power / Watts Live Section
-                    HStack {
-                        Label(snap.power.hasBattery ? "Batería & Consumo" : "Consumo Eléctrico en Vivo", systemImage: "bolt.circle.fill")
-                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                            .foregroundStyle(PulseTheme.amber)
-                        Spacer()
-                        if snap.power.systemWatts > 0.1 {
-                            Text(String(format: "%.2f W", snap.power.systemWatts))
-                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    // Power / Watts Live Section with Hover Inspector
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label(snap.power.hasBattery ? "Batería & Consumo" : "Consumo Eléctrico en Vivo", systemImage: "bolt.circle.fill")
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(PulseTheme.amber)
+                            Spacer()
+                            if snap.power.systemWatts > 0.1 {
+                                Text(String(format: "%.2f W", snap.power.systemWatts))
+                                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(PulseTheme.amber)
+                            }
+                        }
+
+                        LiveAreaChart(
+                            primary: snap.wattsHistory,
+                            primaryColor: PulseTheme.amber,
+                            fixedMax: nil,
+                            minFloor: 25.0
+                        )
+                        .frame(height: 44)
+
+                        HStack {
+                            if snap.power.voltageVolts > 0 {
+                                Text(String(format: "%.2f V • %.2f A", snap.power.voltageVolts, snap.power.currentAmps))
+                            }
+                            Spacer()
+                            if snap.power.hasBattery {
+                                Text(String(format: "Bat %.0f%% (%@) • %d ciclos",
+                                            snap.power.batteryPercent,
+                                            snap.power.isCharging ? "Cargando" : "Batería",
+                                            snap.power.cycleCount))
+                            } else {
+                                Text("Alimentación CA directa")
+                            }
+                        }
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.55))
+                    }
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        vm.hoveredPowerInspector = hovering
+                    }
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .gpu
                         }
                     }
-
-                    LiveAreaChart(
-                        primary: snap.wattsHistory,
-                        primaryColor: PulseTheme.amber,
-                        fixedMax: nil,
-                        minFloor: 25.0
-                    )
-                    .frame(height: 46)
-
-                    HStack {
-                        if snap.power.voltageVolts > 0 {
-                            Text(String(format: "%.2f V • %.2f A", snap.power.voltageVolts, snap.power.currentAmps))
-                        }
-                        Spacer()
-                        if snap.power.hasBattery {
-                            Text(String(format: "Bat %.0f%% (%@) • %d ciclos",
-                                        snap.power.batteryPercent,
-                                        snap.power.isCharging ? "Cargando" : "Batería",
-                                        snap.power.cycleCount))
-                        } else {
-                            Text("Alimentación CA directa")
-                        }
+                    .popover(isPresented: Binding(
+                        get: { vm.hoveredPowerInspector },
+                        set: { _ in }
+                    ), arrowEdge: .leading) {
+                        powerHoverInspector()
                     }
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.55))
                 }
             }
-            .frame(width: 355)
+            .frame(width: 360)
+            .frame(maxHeight: .infinity, alignment: .top)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Row 2: Memory Architecture + Live Network Traffic
@@ -414,7 +470,7 @@ struct DashboardView: View {
                     )
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             // Network Card
             GlassCard(padding: 16) {
@@ -464,10 +520,13 @@ struct DashboardView: View {
                         minFloor: 16384
                     )
                     .frame(height: 82)
+
+                    Spacer(minLength: 0)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Row 3: Disk Storage & Live I/O + Interactive Process Manager
@@ -790,6 +849,103 @@ struct DashboardView: View {
         }
         .padding(12)
         .frame(width: 268)
+        .background(PulseTheme.cardBg)
+        .preferredColorScheme(.dark)
+    }
+
+    private func gpuHoverInspector() -> some View {
+        let alloc = max(1, snap.gpu.allocMemoryBytes)
+        let vramPct = min(100.0, Double(snap.gpu.inUseMemoryBytes) / Double(alloc) * 100.0)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Circle().fill(PulseTheme.purple).frame(width: 8, height: 8)
+                Text("GPU \(snap.gpu.model)")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(String(format: "%.0f%%", snap.gpu.deviceUtilization))
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(PulseTheme.purple)
+            }
+            Divider().overlay(Color.white.opacity(0.1))
+            HStack {
+                Text("Renderer: \(String(format: "%.0f%%", snap.gpu.rendererUtilization))")
+                    .foregroundStyle(PulseTheme.cyan)
+                Spacer()
+                Text("Tiler: \(String(format: "%.0f%%", snap.gpu.tilerUtilization))")
+                    .foregroundStyle(PulseTheme.magenta)
+            }
+            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("VRAM Activa / Driver Alloc")
+                        .foregroundStyle(.white.opacity(0.65))
+                    Spacer()
+                    Text("\(ByteFmt.memoryAligned(snap.gpu.inUseMemoryBytes)) / \(ByteFmt.memoryAligned(snap.gpu.allocMemoryBytes))")
+                        .foregroundStyle(.white)
+                }
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                NeonBar(percent: vramPct, colors: [PulseTheme.purple, PulseTheme.magenta], height: 5)
+            }
+
+            HStack {
+                Text("Tiled Scene: \(ByteFmt.memory(snap.gpu.tiledSceneBytes))")
+                Spacer()
+                Text("PB: \(ByteFmt.memory(snap.gpu.allocatedPBBytes))")
+            }
+            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.6))
+
+            Text("Clic para abrir pestaña GPU & Energía completa")
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(PulseTheme.purple)
+        }
+        .padding(12)
+        .frame(width: 274)
+        .background(PulseTheme.cardBg)
+        .preferredColorScheme(.dark)
+    }
+
+    private func powerHoverInspector() -> some View {
+        let tColor = PulseTheme.thermalColor(snap.power.thermalSeverity)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Image(systemName: "bolt.fill")
+                    .foregroundStyle(PulseTheme.amber)
+                Text("Energía & Estado Térmico")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(snap.power.systemWatts > 0.1 ? String(format: "%.2f W", snap.power.systemWatts) : "CA")
+                    .font(.system(size: 12.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(PulseTheme.amber)
+            }
+            Divider().overlay(Color.white.opacity(0.1))
+            HStack {
+                Text(String(format: "Voltaje: %.2f V", snap.power.voltageVolts))
+                    .foregroundStyle(PulseTheme.cyan)
+                Spacer()
+                Text(String(format: "Corriente: %.2f A", snap.power.currentAmps))
+                    .foregroundStyle(PulseTheme.emerald)
+            }
+            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+
+            HStack {
+                Text("Térmico: \(snap.power.thermalStateLabel)")
+                    .foregroundStyle(tColor)
+                Spacer()
+                Text("SoC Die: \(String(format: "%.1f °C", snap.cpuDieTempCelsius))")
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+
+            Text("Clic para abrir pestaña GPU & Energía completa")
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(PulseTheme.amber)
+        }
+        .padding(12)
+        .frame(width: 266)
         .background(PulseTheme.cardBg)
         .preferredColorScheme(.dark)
     }
