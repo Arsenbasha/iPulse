@@ -40,6 +40,8 @@ struct DashboardView: View {
                         MemoryDetailView(vm: vm, feed: feed)
                     } else if vm.selectedTab == .network {
                         NetworkDetailView(vm: vm, feed: feed)
+                    } else if vm.selectedTab == .disks {
+                        DiskDetailView(vm: vm, feed: feed)
                     } else {
                         WidgetGalleryCard(vm: vm, compact: false).equatable()
                         heroRow
@@ -614,13 +616,27 @@ struct DashboardView: View {
             GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
-                        Label("Almacenamiento & Disco I/O", systemImage: "internaldrive.fill")
-                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                        HStack(spacing: 7) {
+                            Label("Almacenamiento & Disco I/O", systemImage: "internaldrive.fill")
+                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("Abrir pestaña →")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(PulseTheme.emerald.opacity(0.16)))
+                                .foregroundStyle(PulseTheme.emerald)
+                        }
                         Spacer()
                         Text(String(format: "%.0f / %.0f IOPS", snap.diskReadIOPS, snap.diskWriteIOPS))
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(.white.opacity(0.55))
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .disks
+                        }
                     }
 
                     HStack {
@@ -646,45 +662,7 @@ struct DashboardView: View {
 
                     VStack(spacing: 10) {
                         ForEach(snap.volumes) { vol in
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Image(systemName: vol.isInternal ? "internaldrive.fill" : "externaldrive.fill")
-                                        .foregroundStyle(vol.isInternal ? PulseTheme.cyan : PulseTheme.amber)
-                                        .font(.system(size: 11))
-                                    Text(vol.name)
-                                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                        .foregroundStyle(.white)
-                                    Text(vol.isInternal ? "Interno" : "Externo")
-                                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(Capsule().fill(Color.white.opacity(0.08)))
-                                        .foregroundStyle(.white.opacity(0.6))
-                                    Spacer()
-                                    Text(String(format: "%.0f%%", vol.usedPercent))
-                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(PulseTheme.loadColor(vol.usedPercent))
-                                }
-
-                                NeonBar(
-                                    percent: vol.usedPercent,
-                                    colors: [PulseTheme.loadColor(vol.usedPercent), PulseTheme.loadColor(vol.usedPercent).opacity(0.8)],
-                                    height: 6
-                                )
-
-                                HStack {
-                                    Text("Usado: \(ByteFmt.disk(vol.usedBytes))")
-                                    Spacer()
-                                    Text("Libre: \(ByteFmt.disk(vol.availableBytes)) de \(ByteFmt.disk(vol.totalBytes))")
-                                }
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.55))
-                            }
-                            .padding(9)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color.white.opacity(0.035))
-                            )
+                            volumeTileItem(vol: vol)
                         }
                     }
                 }
@@ -1527,6 +1505,102 @@ struct DashboardView: View {
         .frame(width: 278)
         .background(PulseTheme.cardBg)
         .preferredColorScheme(.dark)
+    }
+
+    private func volumeTileItem(vol: DiskVolumeMetric) -> some View {
+        let hovered = (vm.hoveredVolumePath == vol.mountPath)
+        let accent = vol.isInternal ? PulseTheme.cyan : PulseTheme.amber
+        let barColor = PulseTheme.loadColor(vol.usedPercent)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Image(systemName: vol.isInternal ? "internaldrive.fill" : "externaldrive.fill")
+                    .foregroundStyle(accent)
+                    .font(.system(size: 11))
+                Text(vol.name)
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(vol.isInternal ? "Interno" : "Externo")
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+                    .foregroundStyle(.white.opacity(0.6))
+                Spacer()
+                Text(String(format: "%.0f%%", vol.usedPercent))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(barColor)
+            }
+
+            NeonBar(
+                percent: vol.usedPercent,
+                colors: [barColor, barColor.opacity(0.8)],
+                height: 6
+            )
+
+            HStack {
+                Text("Usado: \(ByteFmt.disk(vol.usedBytes))")
+                Spacer()
+                Text("Libre: \(ByteFmt.disk(vol.availableBytes)) de \(ByteFmt.disk(vol.totalBytes))")
+            }
+            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(9)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(hovered ? accent.opacity(0.12) : Color.white.opacity(0.035))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(hovered ? accent.opacity(0.6) : Color.clear, lineWidth: 1)
+                )
+        )
+        .scaleEffect(hovered ? 1.02 : 1.0)
+        .animation(.easeOut(duration: 0.13), value: hovered)
+        .contentShape(Rectangle())
+        .onHover { h in
+            vm.hoveredVolumePath = h ? vol.mountPath : (vm.hoveredVolumePath == vol.mountPath ? nil : vm.hoveredVolumePath)
+        }
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.16)) {
+                vm.selectedTab = .disks
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { vm.hoveredVolumePath == vol.mountPath },
+            set: { _ in }
+        ), arrowEdge: .trailing) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: vol.isInternal ? "internaldrive.fill" : "externaldrive.fill")
+                        .foregroundStyle(accent)
+                    Text(vol.name)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text(vol.fileSystemFormat)
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(accent)
+                }
+                Text(vol.mountPath)
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.5))
+                Divider().overlay(Color.white.opacity(0.1))
+                HStack {
+                    Text("Usado: \(ByteFmt.disk(vol.usedBytes))")
+                    Spacer()
+                    Text("Libre: \(ByteFmt.disk(vol.availableBytes))")
+                        .foregroundStyle(PulseTheme.emerald)
+                }
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                Text("Clic para abrir pestaña Discos (Finder / Expulsar)")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(accent)
+            }
+            .padding(12)
+            .frame(width: 268)
+            .background(PulseTheme.cardBg)
+            .preferredColorScheme(.dark)
+        }
     }
 
     private func networkHoverInspector(isDown: Bool) -> some View {

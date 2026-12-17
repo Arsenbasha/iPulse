@@ -34,9 +34,11 @@ struct DiskVolumeMetric: Identifiable, Sendable {
     var id: String { mountPath }
     let name: String
     let mountPath: String
+    let fileSystemFormat: String
     let totalBytes: UInt64
     let availableBytes: UInt64
     let isInternal: Bool
+    let isEjectable: Bool
 
     var usedBytes: UInt64 {
         totalBytes > availableBytes ? (totalBytes - availableBytes) : 0
@@ -947,7 +949,10 @@ final class TelemetrySampler: @unchecked Sendable {
             .volumeNameKey,
             .volumeTotalCapacityKey,
             .volumeAvailableCapacityKey,
-            .volumeIsInternalKey
+            .volumeIsInternalKey,
+            .volumeIsEjectableKey,
+            .volumeIsRemovableKey,
+            .volumeLocalizedFormatDescriptionKey
         ]
         guard let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: basicKeys, options: [.skipHiddenVolumes]) else {
             return []
@@ -984,6 +989,8 @@ final class TelemetrySampler: @unchecked Sendable {
             }
             let name = vals.volumeName ?? url.lastPathComponent
             let isInternal = vals.volumeIsInternal ?? (path == "/")
+            let isEjectable = (!isInternal) && ((vals.volumeIsEjectable ?? false) || (vals.volumeIsRemovable ?? false) || path.hasPrefix("/Volumes/"))
+            let fsDesc = vals.volumeLocalizedFormatDescription ?? (isInternal ? "APFS" : "Externo")
 
             let dedupKey = "\(name)-\(total)"
             if seenCapacities.contains(dedupKey) { continue }
@@ -992,9 +999,11 @@ final class TelemetrySampler: @unchecked Sendable {
             result.append(DiskVolumeMetric(
                 name: name,
                 mountPath: path,
+                fileSystemFormat: fsDesc,
                 totalBytes: UInt64(total),
                 availableBytes: min(UInt64(total), avail),
-                isInternal: isInternal
+                isInternal: isInternal,
+                isEjectable: isEjectable
             ))
         }
 

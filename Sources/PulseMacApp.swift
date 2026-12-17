@@ -16,6 +16,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
     case gpu = "GPU & Energía"
     case memory = "Memoria & Swap"
     case network = "Red"
+    case disks = "Discos"
 
     var id: String { rawValue }
     var icon: String {
@@ -25,6 +26,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         case .gpu: return "sparkles.tv.fill"
         case .memory: return "memorychip.fill"
         case .network: return "antenna.radiowaves.left.and.right"
+        case .disks: return "internaldrive.fill"
         }
     }
 }
@@ -45,6 +47,7 @@ final class AppViewModel: ObservableObject {
     @Published var hoveredPowerInspector: Bool = false
     @Published var hoveredMemorySegment: String? = nil
     @Published var hoveredNetSide: String? = nil // "down" | "up"
+    @Published var hoveredVolumePath: String? = nil
     @Published var speedTest: SpeedTestState = SpeedTestState()
     @Published var cpuFilterText: String = ""
     @Published var memFilterText: String = ""
