@@ -52,18 +52,17 @@ struct DashboardView: View {
                 .padding(18)
             }
         }
-        .frame(minWidth: 1020, minHeight: 700)
+        .frame(minWidth: 720, minHeight: 540)
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Top Command Bar (Clean 2-Tier Pro Header)
+    // MARK: - Top Command Bar (Clean Adaptive 3-Tier Pro Header)
 
     private var topHeaderBar: some View {
         GlassCard(padding: 13) {
             VStack(spacing: 10) {
-                // Row 1: Brand + Centered Tabs + Clean Right Controls
+                // Row 1: Brand + Clean Right Controls (Never crowds tabs)
                 HStack(spacing: 12) {
-                    // Brand
                     HStack(spacing: 10) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -97,40 +96,6 @@ struct DashboardView: View {
                                 .foregroundStyle(.white.opacity(0.55))
                         }
                     }
-
-                    Spacer()
-
-                    // Navigation Tabs (Vista General / CPU & Núcleos)
-                    HStack(spacing: 4) {
-                        ForEach(DashboardTab.allCases) { tab in
-                            let active = (vm.selectedTab == tab)
-                            Button {
-                                withAnimation(.easeOut(duration: 0.16)) {
-                                    vm.selectedTab = tab
-                                }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: tab.icon)
-                                        .font(.system(size: 11, weight: .bold))
-                                    Text(tab.rawValue)
-                                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                }
-                                .padding(.horizontal, 13)
-                                .padding(.vertical, 6)
-                                .background(
-                                    Capsule().fill(
-                                        active
-                                            ? LinearGradient(colors: [PulseTheme.blue, PulseTheme.cyan.opacity(0.85)], startPoint: .leading, endPoint: .trailing)
-                                            : LinearGradient(colors: [.clear, .clear], startPoint: .leading, endPoint: .trailing)
-                                    )
-                                )
-                                .foregroundStyle(active ? .white : .white.opacity(0.65))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(3)
-                    .background(Capsule().fill(Color.white.opacity(0.07)))
 
                     Spacer()
 
@@ -182,10 +147,44 @@ struct DashboardView: View {
                     }
                 }
 
+                // Row 2: Dedicated Full-Width Segmented Tab Bar (Scrollable if window is narrow)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(DashboardTab.allCases) { tab in
+                            let active = (vm.selectedTab == tab)
+                            Button {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    vm.selectedTab = tab
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text(tab.rawValue)
+                                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6.5)
+                                .background(
+                                    Capsule().fill(
+                                        active
+                                            ? LinearGradient(colors: [PulseTheme.blue, PulseTheme.cyan.opacity(0.85)], startPoint: .leading, endPoint: .trailing)
+                                            : LinearGradient(colors: [.clear, .clear], startPoint: .leading, endPoint: .trailing)
+                                    )
+                                )
+                                .foregroundStyle(active ? .white : .white.opacity(0.65))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(3)
+                    .background(Capsule().fill(Color.white.opacity(0.06)))
+                }
+
                 Divider().overlay(Color.white.opacity(0.07))
 
-                // Row 2: Clean Telemetry Status Strip
-                HStack(spacing: 16) {
+                // Row 3: Clean Telemetry Status Strip
+                HStack(spacing: 14) {
                     Label("Activo: \(ByteFmt.uptime(snap.uptimeSeconds))", systemImage: "clock")
                     Label(String(format: "Carga: %.2f / %.2f / %.2f", snap.loadAvg1, snap.loadAvg5, snap.loadAvg15), systemImage: "chart.bar.xaxis")
                     Label("\(snap.primaryInterface) • \(snap.primaryIP)", systemImage: "wifi")
@@ -218,6 +217,7 @@ struct DashboardView: View {
                 }
                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.62))
+                .lineLimit(1)
             }
         }
     }

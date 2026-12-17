@@ -554,7 +554,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if win.isMiniaturized {
                 win.deminiaturize(nil)
             }
-            if win.frame.width < 900 || win.frame.height < 650 {
+            if win.frame.width < 700 || win.frame.height < 500 {
                 win.setContentSize(NSSize(width: 1100, height: 780))
                 win.center()
             }
@@ -581,9 +581,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         win.backgroundColor = viewModel.visualSettings.activePalette.canvasBg.nsColor
         win.appearance = NSAppearance(named: .darkAqua)
         win.collectionBehavior = [.moveToActiveSpace]
-        win.minSize = NSSize(width: 980, height: 700)
+        win.minSize = NSSize(width: 720, height: 540)
+        win.setFrameAutosaveName("iPulseDashboardWindow")
         win.contentViewController = hosting
-        win.setContentSize(initialSize)
+        if win.frame.width < 720 || win.frame.height < 540 {
+            win.setContentSize(initialSize)
+            win.center()
+        }
         win.isReleasedWhenClosed = false
         win.center()
         NSApp.activate(ignoringOtherApps: true)

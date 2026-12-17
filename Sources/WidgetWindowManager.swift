@@ -346,7 +346,7 @@ struct WidgetGalleryCard: View, Equatable {
                         }
                     }
                 } else {
-                    HStack(spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                         ForEach(DesktopWidgetKind.allCases) { kind in
                             widgetTileItem(kind: kind)
                         }
