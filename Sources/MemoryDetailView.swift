@@ -185,6 +185,17 @@ struct MemoryDetailView: View {
                     }
                     Spacer()
                     Button {
+                        vm.toggleBrowserTabDetection()
+                    } label: {
+                        Text(vm.detectBrowserTabs ? "🌐 Pestañas: ON" : "🌐 Ver Pestañas")
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(vm.detectBrowserTabs ? PulseTheme.emerald.opacity(0.28) : Color.white.opacity(0.07)))
+                            .foregroundStyle(vm.detectBrowserTabs ? PulseTheme.emerald : .white.opacity(0.6))
+                    }
+                    .buttonStyle(.plain)
+                    Button {
                         vm.groupProcessesByOrigin.toggle()
                     } label: {
                         Text(vm.groupProcessesByOrigin ? "Agrupado" : "Individual")
@@ -219,21 +230,33 @@ struct MemoryDetailView: View {
                     VStack(spacing: 4) {
                         ForEach(list.prefix(10)) { grp in
                             let memPct = min(100.0, Double(grp.totalMemoryBytes) / totalMem * 100.0)
+                            let domainGroups = vm.detectBrowserTabs ? (vm.browserTabsByGroup[grp.groupKey] ?? []) : []
+                            let domainPreview = domainGroups.prefix(3).map { $0.tabCount > 1 ? "\($0.domain) (×\($0.tabCount))" : $0.domain }.joined(separator: " • ")
                             HStack(spacing: 10) {
                                 Image(nsImage: ProcessIconCache.shared.icon(for: grp.representativePID, bundleID: grp.bundleIconID))
                                     .resizable()
                                     .frame(width: 16, height: 16)
-                                Text(grp.title)
-                                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.white.opacity(0.92))
-                                    .lineLimit(1)
-                                if grp.processCount > 1 {
-                                    Text("\(grp.processCount) proc")
-                                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1.5)
-                                        .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
-                                        .foregroundStyle(PulseTheme.cyan)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    HStack(spacing: 6) {
+                                        Text(grp.title)
+                                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                                            .foregroundStyle(.white.opacity(0.92))
+                                            .lineLimit(1)
+                                        if grp.processCount > 1 {
+                                            Text("\(grp.processCount) proc")
+                                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1.5)
+                                                .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
+                                                .foregroundStyle(PulseTheme.cyan)
+                                        }
+                                    }
+                                    if !domainPreview.isEmpty {
+                                        Text(domainPreview)
+                                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                            .foregroundStyle(PulseTheme.emerald)
+                                            .lineLimit(1)
+                                    }
                                 }
                                 Spacer()
                                 Text(grp.processCount > 1 ? "×\(grp.processCount)" : "PID \(grp.representativePID)")

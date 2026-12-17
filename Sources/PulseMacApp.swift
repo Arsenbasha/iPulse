@@ -50,6 +50,8 @@ final class AppViewModel: ObservableObject {
     @Published var popoverSortByCPU: Bool = true
     @Published var dashboardSortByCPU: Bool = true
     @Published var groupProcessesByOrigin: Bool = true
+    @Published var detectBrowserTabs: Bool = false
+    @Published var browserTabsByGroup: [String: [BrowserDomainGroup]] = [:]
     @Published var hoveredProcessGroupKey: String? = nil
     @Published var searchText: String = ""
     @Published var statusFeedback: String? = nil
@@ -65,12 +67,16 @@ final class AppViewModel: ObservableObject {
 
     fileprivate weak var delegate: AppDelegate?
     private let sampler = TelemetrySampler()
+    private let tabScanner = BrowserTabScanner()
+    private var tabScanTick = 0
     private let defaultsKey = "com.pulsemac.widgets.v1"
     private let themeDefaultsKey = "com.ipulse.visualSettings.v1"
+    private let tabsDefaultsKey = "com.ipulse.detectBrowserTabs.v1"
 
     init() {
         loadVisualSettings()
         loadWidgetPreferences()
+        detectBrowserTabs = UserDefaults.standard.bool(forKey: tabsDefaultsKey)
     }
 
     var activeWidgetCount: Int {
@@ -86,6 +92,32 @@ final class AppViewModel: ObservableObject {
             }
         }
         sampler.start(interval: refreshInterval)
+    }
+
+    func toggleBrowserTabDetection() {
+        detectBrowserTabs.toggle()
+        UserDefaults.standard.set(detectBrowserTabs, forKey: tabsDefaultsKey)
+        if detectBrowserTabs {
+            refreshBrowserTabsNow()
+        } else {
+            browserTabsByGroup = [:]
+        }
+    }
+
+    func refreshBrowserTabsIfNeeded() {
+        guard detectBrowserTabs else { return }
+        tabScanTick += 1
+        if tabScanTick == 1 || tabScanTick % 4 == 0 {
+            refreshBrowserTabsNow()
+        }
+    }
+
+    func refreshBrowserTabsNow() {
+        tabScanner.scanAsync { [weak self] map in
+            Task { @MainActor [weak self] in
+                self?.browserTabsByGroup = map
+            }
+        }
     }
 
     func setInterval(_ interval: Double) {
@@ -394,6 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let win = dashboardWindow, win.isVisible, !win.isMiniaturized {
             viewModel.dashboardFeed.snapshot = snap
+            viewModel.refreshBrowserTabsIfNeeded()
         }
         if widgetManager.hasVisibleWidgets {
             viewModel.widgetFeed.snapshot = snap

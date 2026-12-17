@@ -662,6 +662,9 @@ struct DashboardView: View {
                         .background(Capsule().fill(Color.white.opacity(0.07)))
 
                         HStack(spacing: 4) {
+                            sortPill(vm.detectBrowserTabs ? "🌐 Pestañas: ON" : "🌐 Ver Pestañas", active: vm.detectBrowserTabs) {
+                                vm.toggleBrowserTabDetection()
+                            }
                             sortPill(vm.groupProcessesByOrigin ? "Agrupado" : "Individual", active: vm.groupProcessesByOrigin) {
                                 vm.groupProcessesByOrigin.toggle()
                             }
@@ -825,23 +828,35 @@ struct DashboardView: View {
         let dispCPU = vm.visualSettings.processTotalSystemScale
             ? (grp.totalCPUPercent / Double(max(1, snap.totalCores)))
             : grp.totalCPUPercent
+        let domainGroups = vm.detectBrowserTabs ? (vm.browserTabsByGroup[grp.groupKey] ?? []) : []
+        let domainPreview = domainGroups.prefix(3).map { $0.tabCount > 1 ? "\($0.domain) (×\($0.tabCount))" : $0.domain }.joined(separator: " • ")
 
         return HStack(spacing: 8) {
             HStack(spacing: 7) {
                 Image(nsImage: ProcessIconCache.shared.icon(for: grp.representativePID, bundleID: grp.bundleIconID))
                     .resizable()
                     .frame(width: 16, height: 16)
-                Text(grp.title)
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .lineLimit(1)
-                if grp.processCount > 1 {
-                    Text("\(grp.processCount) proc")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1.5)
-                        .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
-                        .foregroundStyle(PulseTheme.cyan)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(grp.title)
+                            .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .lineLimit(1)
+                        if grp.processCount > 1 {
+                            Text("\(grp.processCount) proc")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
+                                .foregroundStyle(PulseTheme.cyan)
+                        }
+                    }
+                    if !domainPreview.isEmpty {
+                        Text(domainPreview)
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(PulseTheme.emerald)
+                            .lineLimit(1)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -910,7 +925,52 @@ struct DashboardView: View {
                         .foregroundStyle(PulseTheme.emerald)
                 }
                 Divider().overlay(Color.white.opacity(0.1))
-                ForEach(grp.children.prefix(6)) { child in
+
+                if !domainGroups.isEmpty {
+                    Text("Páginas abiertas por dominio")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(PulseTheme.emerald)
+                    ForEach(domainGroups.prefix(6)) { dg in
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(dg.hasActiveTab ? PulseTheme.emerald : .white.opacity(0.35))
+                                .frame(width: 6, height: 6)
+                            Text(dg.domain)
+                                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            if dg.tabCount > 1 {
+                                Text("×\(dg.tabCount)")
+                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(PulseTheme.cyan)
+                            }
+                            Spacer()
+                            if let title = dg.titles.first {
+                                Text(title)
+                                    .font(.system(size: 9, design: .rounded))
+                                    .foregroundStyle(.white.opacity(0.55))
+                                    .lineLimit(1)
+                                    .frame(maxWidth: 115, alignment: .trailing)
+                            }
+                        }
+                    }
+                    Divider().overlay(Color.white.opacity(0.1))
+                } else if grp.groupKey.hasPrefix("webkit:") || grp.groupKey.hasPrefix("helper:") {
+                    Button {
+                        vm.toggleBrowserTabDetection()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "globe")
+                            Text("Activar detección de páginas web (Safari/Chrome)")
+                        }
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(PulseTheme.cyan)
+                    }
+                    .buttonStyle(.plain)
+                    Divider().overlay(Color.white.opacity(0.1))
+                }
+
+                ForEach(grp.children.prefix(5)) { child in
                     HStack {
                         Text("PID \(child.pid)")
                             .font(.system(size: 9.5, design: .monospaced))

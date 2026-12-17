@@ -22,6 +22,7 @@ swiftc -O -whole-module-optimization \
     -parse-as-library \
     -import-objc-header "$PROJECT_DIR/Sources/Bridge.h" \
     "$PROJECT_DIR/Sources/TelemetryEngine.swift" \
+    "$PROJECT_DIR/Sources/BrowserTabScanner.swift" \
     "$PROJECT_DIR/Sources/ThemeManager.swift" \
     "$PROJECT_DIR/Sources/VisualComponents.swift" \
     "$PROJECT_DIR/Sources/DesktopWidgets.swift" \
@@ -62,11 +63,13 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.5.0</string>
+    <string>1.6.0</string>
     <key>CFBundleVersion</key>
-    <string>6</string>
+    <string>7</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>iPulse solicita acceso de Automatización para identificar los dominios y pestañas exactas (ej. YouTube, GitHub) abiertas en Safari o Chrome dentro del monitor de procesos.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
