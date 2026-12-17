@@ -374,21 +374,8 @@ struct DiskFormatAssistantCard: View {
     let volume: DiskVolumeMetric
     let topology: DiskTopologyInfo?
 
-    @State private var modePartitionDisk: Bool = false
-    @State private var volumeName: String = ""
-    @State private var selectedFS: DiskFormatFilesystem = .exfat
-    @State private var selectedScheme: DiskPartitionScheme = .gpt
-    @State private var partitionCount: Int = 2
-    @State private var p1Name: String = "Datos"
-    @State private var p1FS: DiskFormatFilesystem = .exfat
-    @State private var p1Percent: Int = 50
-    @State private var p2Name: String = "MacBackup"
-    @State private var p2FS: DiskFormatFilesystem = .apfs
-    @State private var confirmationText: String = ""
-    @State private var initializedName: Bool = false
-
     var body: some View {
-        let canExecute = !vm.diskOperationRunning && confirmationText.trimmingCharacters(in: .whitespacesAndNewlines) == volume.name
+        let canExecute = !vm.diskOperationRunning && vm.fmtConfirmationText.trimmingCharacters(in: .whitespacesAndNewlines) == volume.name
 
         GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
@@ -399,7 +386,7 @@ struct DiskFormatAssistantCard: View {
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                     if let topo = topology {
-                        Text("/dev/\(modePartitionDisk ? topo.wholeDiskIdentifier : topo.deviceIdentifier)")
+                        Text("/dev/\(vm.fmtModePartitionDisk ? topo.wholeDiskIdentifier : topo.deviceIdentifier)")
                             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2.5)
@@ -419,18 +406,18 @@ struct DiskFormatAssistantCard: View {
 
                 // Mode Switch: Erase Single Volume vs Partition Whole Disk
                 HStack(spacing: 8) {
-                    modeButton("Formatear Volumen Actual", active: !modePartitionDisk) { modePartitionDisk = false }
-                    modeButton("Particionar Disco Completo", active: modePartitionDisk) { modePartitionDisk = true }
+                    modeButton("Formatear Volumen Actual", active: !vm.fmtModePartitionDisk) { vm.fmtModePartitionDisk = false }
+                    modeButton("Particionar Disco Completo", active: vm.fmtModePartitionDisk) { vm.fmtModePartitionDisk = true }
                     Spacer()
                 }
 
-                if !modePartitionDisk {
+                if !vm.fmtModePartitionDisk {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("NOMBRE DEL VOLUMEN")
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.55))
-                            TextField("Nombre", text: $volumeName)
+                            TextField("Nombre", text: $vm.fmtVolumeName)
                                 .textFieldStyle(.plain)
                                 .padding(7)
                                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.07)))
@@ -439,7 +426,7 @@ struct DiskFormatAssistantCard: View {
                             Text("SISTEMA DE ARCHIVOS")
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.55))
-                            Picker("", selection: $selectedFS) {
+                            Picker("", selection: $vm.fmtSelectedFS) {
                                 ForEach(DiskFormatFilesystem.allCases) { fs in
                                     Text(fs.label).tag(fs)
                                 }
@@ -453,7 +440,7 @@ struct DiskFormatAssistantCard: View {
                             Text("ESQUEMA DE PARTICIONES")
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.55))
-                            Picker("", selection: $selectedScheme) {
+                            Picker("", selection: $vm.fmtSelectedScheme) {
                                 ForEach(DiskPartitionScheme.allCases) { sc in
                                     Text(sc.label).tag(sc)
                                 }
@@ -465,7 +452,7 @@ struct DiskFormatAssistantCard: View {
                             Text("NÚMERO DE PARTICIONES")
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white.opacity(0.55))
-                            Picker("", selection: $partitionCount) {
+                            Picker("", selection: $vm.fmtPartitionCount) {
                                 Text("1 Partición (100%)").tag(1)
                                 Text("2 Particiones").tag(2)
                             }
@@ -475,20 +462,20 @@ struct DiskFormatAssistantCard: View {
 
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text("Partición 1 (\(partitionCount == 1 ? 100 : p1Percent)%)")
+                            Text("Partición 1 (\(vm.fmtPartitionCount == 1 ? 100 : vm.fmtP1Percent)%)")
                                 .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .foregroundStyle(PulseTheme.cyan)
-                            TextField("Nombre 1", text: $p1Name)
+                            TextField("Nombre 1", text: $vm.fmtP1Name)
                                 .textFieldStyle(.plain)
                                 .padding(6)
                                 .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.07)))
-                            Picker("", selection: $p1FS) {
+                            Picker("", selection: $vm.fmtP1FS) {
                                 ForEach(DiskFormatFilesystem.allCases) { fs in Text(fs.label).tag(fs) }
                             }
                             .labelsHidden()
-                            if partitionCount == 2 {
+                            if vm.fmtPartitionCount == 2 {
                                 Slider(
-                                    value: Binding(get: { Double(p1Percent) }, set: { p1Percent = Int($0) }),
+                                    value: Binding(get: { Double(vm.fmtP1Percent) }, set: { vm.fmtP1Percent = Int($0) }),
                                     in: 15...85,
                                     step: 5
                                 )
@@ -498,16 +485,16 @@ struct DiskFormatAssistantCard: View {
                         .padding(10)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.035)))
 
-                        if partitionCount == 2 {
+                        if vm.fmtPartitionCount == 2 {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("Partición 2 (\(100 - p1Percent)%)")
+                                Text("Partición 2 (\(100 - vm.fmtP1Percent)%)")
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .foregroundStyle(PulseTheme.emerald)
-                                TextField("Nombre 2", text: $p2Name)
+                                TextField("Nombre 2", text: $vm.fmtP2Name)
                                     .textFieldStyle(.plain)
                                     .padding(6)
                                     .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.07)))
-                                Picker("", selection: $p2FS) {
+                                Picker("", selection: $vm.fmtP2FS) {
                                     ForEach(DiskFormatFilesystem.allCases) { fs in Text(fs.label).tag(fs) }
                                 }
                                 .labelsHidden()
@@ -527,7 +514,7 @@ struct DiskFormatAssistantCard: View {
                         Text("CONFIRMACIÓN DE SEGURIDAD: escribe exactamente \"\(volume.name)\" para habilitar el borrado")
                             .font(.system(size: 9.5, weight: .bold, design: .rounded))
                             .foregroundStyle(PulseTheme.coral)
-                        TextField("Escribe \(volume.name)", text: $confirmationText)
+                        TextField("Escribe \(volume.name)", text: $vm.fmtConfirmationText)
                             .textFieldStyle(.plain)
                             .padding(7)
                             .frame(width: 260)
@@ -541,7 +528,7 @@ struct DiskFormatAssistantCard: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: vm.diskOperationRunning ? "hourglass" : "trash.slash.fill")
-                            Text(vm.diskOperationRunning ? "Ejecutando diskutil..." : (modePartitionDisk ? "Particionar Disco" : "Formatear Volumen"))
+                            Text(vm.diskOperationRunning ? "Ejecutando diskutil..." : (vm.fmtModePartitionDisk ? "Particionar Disco" : "Formatear Volumen"))
                         }
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .padding(.horizontal, 14)
@@ -561,12 +548,6 @@ struct DiskFormatAssistantCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
                 }
-            }
-        }
-        .onAppear {
-            if !initializedName {
-                volumeName = volume.name
-                initializedName = true
             }
         }
     }
@@ -589,21 +570,21 @@ struct DiskFormatAssistantCard: View {
             return
         }
         vm.diskOperationRunning = true
-        vm.diskOperationOutput = "Ejecutando operación en /dev/\(modePartitionDisk ? topo.wholeDiskIdentifier : topo.deviceIdentifier)..."
+        vm.diskOperationOutput = "Ejecutando operación en /dev/\(vm.fmtModePartitionDisk ? topo.wholeDiskIdentifier : topo.deviceIdentifier)..."
 
-        if modePartitionDisk {
-            var plans = [PartitionPlanItem(name: p1Name, filesystem: p1FS, sizePercent: partitionCount == 1 ? 100 : p1Percent)]
-            if partitionCount == 2 {
-                plans.append(PartitionPlanItem(name: p2Name, filesystem: p2FS, sizePercent: 100 - p1Percent))
+        if vm.fmtModePartitionDisk {
+            var plans = [PartitionPlanItem(name: vm.fmtP1Name, filesystem: vm.fmtP1FS, sizePercent: vm.fmtPartitionCount == 1 ? 100 : vm.fmtP1Percent)]
+            if vm.fmtPartitionCount == 2 {
+                plans.append(PartitionPlanItem(name: vm.fmtP2Name, filesystem: vm.fmtP2FS, sizePercent: 100 - vm.fmtP1Percent))
             }
-            DiskManagerService.partitionWholeDiskAsync(wholeDiskID: topo.wholeDiskIdentifier, scheme: selectedScheme, partitions: plans) { ok, msg in
+            DiskManagerService.partitionWholeDiskAsync(wholeDiskID: topo.wholeDiskIdentifier, scheme: vm.fmtSelectedScheme, partitions: plans) { ok, msg in
                 Task { @MainActor in
                     vm.diskOperationRunning = false
                     vm.diskOperationOutput = (ok ? "✅ Completado:\n" : "❌ Error:\n") + msg
                 }
             }
         } else {
-            DiskManagerService.eraseVolumeAsync(deviceID: topo.deviceIdentifier, filesystem: selectedFS, volumeName: volumeName) { ok, msg in
+            DiskManagerService.eraseVolumeAsync(deviceID: topo.deviceIdentifier, filesystem: vm.fmtSelectedFS, volumeName: vm.fmtVolumeName) { ok, msg in
                 Task { @MainActor in
                     vm.diskOperationRunning = false
                     vm.diskOperationOutput = (ok ? "✅ Completado:\n" : "❌ Error:\n") + msg

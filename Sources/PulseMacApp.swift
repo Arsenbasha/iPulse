@@ -53,6 +53,17 @@ final class AppViewModel: ObservableObject {
     @Published var formattingVolume: DiskVolumeMetric? = nil
     @Published var diskOperationRunning: Bool = false
     @Published var diskOperationOutput: String? = nil
+    @Published var fmtModePartitionDisk: Bool = false
+    @Published var fmtVolumeName: String = ""
+    @Published var fmtSelectedFS: DiskFormatFilesystem = .exfat
+    @Published var fmtSelectedScheme: DiskPartitionScheme = .gpt
+    @Published var fmtPartitionCount: Int = 2
+    @Published var fmtP1Name: String = "Datos"
+    @Published var fmtP1FS: DiskFormatFilesystem = .exfat
+    @Published var fmtP1Percent: Int = 50
+    @Published var fmtP2Name: String = "MacBackup"
+    @Published var fmtP2FS: DiskFormatFilesystem = .apfs
+    @Published var fmtConfirmationText: String = ""
     @Published var speedTest: SpeedTestState = SpeedTestState()
     @Published var cpuFilterText: String = ""
     @Published var memFilterText: String = ""
@@ -181,6 +192,9 @@ final class AppViewModel: ObservableObject {
 
     func openFormatAssistant(for vol: DiskVolumeMetric) {
         diskOperationOutput = nil
+        fmtVolumeName = vol.name
+        fmtConfirmationText = ""
+        fmtModePartitionDisk = false
         formattingVolume = vol
         DiskManagerService.inspectTopologyAsync(mountPath: vol.mountPath) { [weak self] info in
             Task { @MainActor [weak self] in
