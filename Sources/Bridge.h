@@ -30,7 +30,13 @@ typedef struct {
     uint64_t used_bytes;
     uint64_t swap_total_bytes;
     uint64_t swap_used_bytes;
+    uint64_t swapins_count;
     uint64_t swapouts_count;
+    uint64_t pageins_count;
+    uint64_t pageouts_count;
+    uint64_t compressions_count;
+    uint64_t decompressions_count;
+    uint64_t purgeable_bytes;
     int32_t  pressure_level; // 1 = normal, 2 = warn, 4 = critical
 } pm_vm_stats_t;
 
@@ -122,7 +128,13 @@ static inline bool pm_get_vm_stats(pm_vm_stats_t *out) {
     out->wired_bytes = wiredPages * ps;
     out->compressed_bytes = compressedPages * ps;
     out->cached_bytes = cachedPages * ps;
+    out->purgeable_bytes = purgeablePages * ps;
+    out->swapins_count = (uint64_t)vmStat.swapins;
     out->swapouts_count = (uint64_t)vmStat.swapouts;
+    out->pageins_count = (uint64_t)vmStat.pageins;
+    out->pageouts_count = (uint64_t)vmStat.pageouts;
+    out->compressions_count = (uint64_t)vmStat.compressions;
+    out->decompressions_count = (uint64_t)vmStat.decompressions;
 
     uint64_t used = out->app_bytes + out->wired_bytes + out->compressed_bytes;
     if (used > out->total_bytes && out->total_bytes > 0) {

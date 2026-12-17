@@ -14,6 +14,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
     case overview = "Vista General"
     case cpu = "CPU & Núcleos"
     case gpu = "GPU & Energía"
+    case memory = "Memoria & Swap"
 
     var id: String { rawValue }
     var icon: String {
@@ -21,6 +22,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         case .overview: return "rectangle.3.group.fill"
         case .cpu: return "cpu.fill"
         case .gpu: return "sparkles.tv.fill"
+        case .memory: return "memorychip.fill"
         }
     }
 }
@@ -39,7 +41,9 @@ final class AppViewModel: ObservableObject {
     @Published var hoveredRendererInspector: Bool = false
     @Published var hoveredTilerInspector: Bool = false
     @Published var hoveredPowerInspector: Bool = false
+    @Published var hoveredMemorySegment: String? = nil
     @Published var cpuFilterText: String = ""
+    @Published var memFilterText: String = ""
     @Published var menuBarStyle: MenuBarDisplayStyle = .full
     @Published var refreshInterval: Double = 1.0
     @Published var alwaysOnTop: Bool = false

@@ -36,6 +36,8 @@ struct DashboardView: View {
                         CPUDetailView(vm: vm, feed: feed)
                     } else if vm.selectedTab == .gpu {
                         GPUDetailView(vm: vm, feed: feed)
+                    } else if vm.selectedTab == .memory {
+                        MemoryDetailView(vm: vm, feed: feed)
                     } else {
                         WidgetGalleryCard(vm: vm, compact: false).equatable()
                         heroRow
@@ -424,14 +426,28 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent, swapUsedBytes: snap.swapUsedBytes)
                     HStack {
-                        Label("Memoria Unificada & Swap", systemImage: "memorychip.fill")
-                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                        HStack(spacing: 7) {
+                            Label("Memoria Unificada & Swap", systemImage: "memorychip.fill")
+                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("Abrir pestaña →")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(PulseTheme.emerald.opacity(0.16)))
+                                .foregroundStyle(PulseTheme.emerald)
+                        }
                         Spacer()
                         Text("Disponible: \(ByteFmt.memoryAligned(snap.memFreeBytes))")
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(.white.opacity(0.55))
                         badgePill(text: "Presión \(pLabel)", color: pColor)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .memory
+                        }
                     }
 
                     HStack(spacing: 18) {
@@ -446,14 +462,20 @@ struct DashboardView: View {
                             size: 114,
                             lineWidth: 10
                         )
+                        .contentShape(Circle())
+                        .onTapGesture {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                vm.selectedTab = .memory
+                            }
+                        }
 
-                        VStack(alignment: .leading, spacing: 6.5) {
-                            memDetailRow(label: "Memoria de Apps", value: ByteFmt.memoryAligned(snap.memAppBytes), color: PulseTheme.cyan)
-                            memDetailRow(label: "Memoria Wired (Kernel)", value: ByteFmt.memoryAligned(snap.memWiredBytes), color: PulseTheme.amber)
-                            memDetailRow(label: "Comprimida", value: ByteFmt.memoryAligned(snap.memCompressedBytes), color: PulseTheme.purple)
-                            memDetailRow(label: "Caché Purgable (Reclamable)", value: ByteFmt.memoryAligned(snap.memCachedBytes), color: PulseTheme.blue)
-                            memDetailRow(label: "RAM Libre (Sin asignar)", value: ByteFmt.memoryAligned(snap.memPureFreeBytes), color: PulseTheme.emerald)
-                            memDetailRow(label: "Swap en SSD", value: snap.swapSummaryText, color: snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
+                        VStack(alignment: .leading, spacing: 4) {
+                            memInteractiveRow(id: "apps", label: "Memoria de Apps", value: ByteFmt.memoryAligned(snap.memAppBytes), color: PulseTheme.cyan)
+                            memInteractiveRow(id: "wired", label: "Memoria Wired (Kernel)", value: ByteFmt.memoryAligned(snap.memWiredBytes), color: PulseTheme.amber)
+                            memInteractiveRow(id: "comp", label: "Comprimida", value: ByteFmt.memoryAligned(snap.memCompressedBytes), color: PulseTheme.purple)
+                            memInteractiveRow(id: "cache", label: "Caché Purgable (Reclamable)", value: ByteFmt.memoryAligned(snap.memCachedBytes), color: PulseTheme.blue)
+                            memInteractiveRow(id: "free", label: "RAM Libre (Sin asignar)", value: ByteFmt.memoryAligned(snap.memPureFreeBytes), color: PulseTheme.emerald)
+                            memInteractiveRow(id: "swap", label: "Swap en SSD", value: snap.swapSummaryText, color: snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
                         }
                     }
 
@@ -1169,6 +1191,94 @@ struct DashboardView: View {
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.035)))
+    }
+
+    private func memInteractiveRow(id: String, label: String, value: String, color: Color) -> some View {
+        let hovered = (vm.hoveredMemorySegment == id)
+        return HStack {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(label)
+                .font(.system(size: 11, weight: hovered ? .bold : .medium, design: .rounded))
+                .foregroundStyle(hovered ? .white : .white.opacity(0.75))
+            Spacer()
+            Text(value)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .foregroundStyle(hovered ? color : .white)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(hovered ? color.opacity(0.14) : Color.clear)
+        )
+        .scaleEffect(hovered ? 1.02 : 1.0)
+        .animation(.easeOut(duration: 0.12), value: hovered)
+        .contentShape(Rectangle())
+        .onHover { h in
+            vm.hoveredMemorySegment = h ? id : (vm.hoveredMemorySegment == id ? nil : vm.hoveredMemorySegment)
+        }
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.16)) {
+                vm.selectedTab = .memory
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { vm.hoveredMemorySegment == id },
+            set: { _ in }
+        ), arrowEdge: .trailing) {
+            memoryHoverInspector(id: id, title: label, color: color)
+        }
+    }
+
+    private func memoryHoverInspector(id: String, title: String, color: Color) -> some View {
+        let total = Double(max(1, snap.memTotalBytes))
+        let (bytes, desc, extra): (UInt64, String, String) = {
+            switch id {
+            case "apps":
+                return (snap.memAppBytes, "Memoria asignada por tus aplicaciones y procesos abiertos.", "Top: \(snap.topMemProcesses.first?.name ?? "—") (\(ByteFmt.memoryAligned(snap.topMemProcesses.first?.memoryBytes ?? 0)))")
+            case "wired":
+                return (snap.memWiredBytes, "Memoria bloqueada por el kernel de macOS y drivers (no se puede comprimir ni enviar a Swap).", "Uso fijo del sistema")
+            case "comp":
+                return (snap.memCompressedBytes, "Páginas inactivas comprimidas en RAM por el coprocesador Apple Silicon.", "Compresiones: \(snap.compressionsCount / 1000)K")
+            case "cache":
+                return (snap.memCachedBytes, "Archivos recientes guardados en caché para abrir más rápido; macOS la libera al instante si hace falta.", "Purgable: \(ByteFmt.memoryAligned(snap.purgeableBytes))")
+            case "free":
+                return (snap.memPureFreeBytes, "RAM física completamente vacía y sin asignar en este instante.", "Disponible total: \(ByteFmt.memoryAligned(snap.memFreeBytes))")
+            default:
+                return (snap.swapUsedBytes, "Archivo dinámico swapfile en tu SSD para desbordamiento de memoria.", "Swap-ins/outs: \(snap.swapinsCount) / \(snap.swapoutsCount)")
+            }
+        }()
+        let pct = id == "swap"
+            ? (snap.swapTotalBytes > 0 ? Double(snap.swapUsedBytes) / Double(snap.swapTotalBytes) * 100.0 : 0)
+            : (Double(bytes) / total * 100.0)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(title)
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(id == "swap" ? snap.swapCompactText : "\(ByteFmt.memoryAligned(bytes)) (\(String(format: "%.0f%%", pct)))")
+                    .font(.system(size: 11.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            Text(desc)
+                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.65))
+            NeonBar(percent: pct, colors: [color.opacity(0.75), color], height: 5)
+            HStack {
+                Text(extra)
+                Spacer()
+                Text("Clic para Memoria & Swap")
+            }
+            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(12)
+        .frame(width: 278)
+        .background(PulseTheme.cardBg)
+        .preferredColorScheme(.dark)
     }
 
     private func memDetailRow(label: String, value: String, color: Color) -> some View {

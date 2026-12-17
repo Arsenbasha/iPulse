@@ -120,7 +120,13 @@ struct SystemSnapshot: Sendable {
     var memFreeBytes: UInt64 = 0 // Total Available = memCachedBytes + memPureFreeBytes
     var swapTotalBytes: UInt64 = 0
     var swapUsedBytes: UInt64 = 0
+    var swapinsCount: UInt64 = 0
     var swapoutsCount: UInt64 = 0
+    var pageinsCount: UInt64 = 0
+    var pageoutsCount: UInt64 = 0
+    var compressionsCount: UInt64 = 0
+    var decompressionsCount: UInt64 = 0
+    var purgeableBytes: UInt64 = 0
     var memPressureLevel: Int = 1 // 1=Normal, 2=Warning, 4=Critical
 
     /// Pure unallocated RAM (so Apps + Wired + Compressed + Cached + PureFree == Total 100%)
@@ -183,6 +189,8 @@ struct SystemSnapshot: Sendable {
     var gpuTilerHistory: [Double] = Array(repeating: 0, count: 60)
     var gpuVRAMHistory: [Double] = Array(repeating: 0, count: 60)
     var memHistory: [Double] = Array(repeating: 0, count: 60)
+    var compressedMemHistoryGB: [Double] = Array(repeating: 0, count: 60)
+    var swapHistoryMB: [Double] = Array(repeating: 0, count: 60)
     var netDownHistory: [Double] = Array(repeating: 0, count: 60)
     var netUpHistory: [Double] = Array(repeating: 0, count: 60)
     var diskReadHistory: [Double] = Array(repeating: 0, count: 60)
@@ -368,6 +376,8 @@ final class TelemetrySampler: @unchecked Sendable {
     private var gpuTilerHistory = Array(repeating: 0.0, count: 60)
     private var gpuVRAMHistory = Array(repeating: 0.0, count: 60)
     private var memHistory = Array(repeating: 0.0, count: 60)
+    private var compressedMemHistoryGB = Array(repeating: 0.0, count: 60)
+    private var swapHistoryMB = Array(repeating: 0.0, count: 60)
     private var netDownHistory = Array(repeating: 0.0, count: 60)
     private var netUpHistory = Array(repeating: 0.0, count: 60)
     private var diskReadHistory = Array(repeating: 0.0, count: 60)
@@ -497,6 +507,8 @@ final class TelemetrySampler: @unchecked Sendable {
             appendHistory(&gpuTilerHistory, snap.gpu.tilerUtilization)
             appendHistory(&gpuVRAMHistory, Double(snap.gpu.inUseMemoryBytes) / 1_048_576.0) // MB
             appendHistory(&memHistory, snap.memUsedPercent)
+            appendHistory(&compressedMemHistoryGB, Double(snap.memCompressedBytes) / 1_073_741_824.0)
+            appendHistory(&swapHistoryMB, Double(snap.swapUsedBytes) / 1_048_576.0)
             appendHistory(&netDownHistory, snap.netDownBytesPerSec)
             appendHistory(&netUpHistory, snap.netUpBytesPerSec)
             appendHistory(&diskReadHistory, snap.diskReadBytesPerSec)
@@ -513,6 +525,8 @@ final class TelemetrySampler: @unchecked Sendable {
         snap.gpuTilerHistory = gpuTilerHistory
         snap.gpuVRAMHistory = gpuVRAMHistory
         snap.memHistory = memHistory
+        snap.compressedMemHistoryGB = compressedMemHistoryGB
+        snap.swapHistoryMB = swapHistoryMB
         snap.netDownHistory = netDownHistory
         snap.netUpHistory = netUpHistory
         snap.diskReadHistory = diskReadHistory
@@ -722,7 +736,13 @@ final class TelemetrySampler: @unchecked Sendable {
         snap.memFreeBytes = vm.free_bytes
         snap.swapTotalBytes = vm.swap_total_bytes
         snap.swapUsedBytes = vm.swap_used_bytes
+        snap.swapinsCount = vm.swapins_count
         snap.swapoutsCount = vm.swapouts_count
+        snap.pageinsCount = vm.pageins_count
+        snap.pageoutsCount = vm.pageouts_count
+        snap.compressionsCount = vm.compressions_count
+        snap.decompressionsCount = vm.decompressions_count
+        snap.purgeableBytes = vm.purgeable_bytes
         snap.memPressureLevel = Int(vm.pressure_level)
     }
 
