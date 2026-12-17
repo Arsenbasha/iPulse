@@ -36,6 +36,8 @@ final class AppViewModel: ObservableObject {
     @Published var selectedTab: DashboardTab = .overview
     @Published var hoveredCoreID: Int? = nil
     @Published var hoveredGPUInspector: Bool = false
+    @Published var hoveredRendererInspector: Bool = false
+    @Published var hoveredTilerInspector: Bool = false
     @Published var hoveredPowerInspector: Bool = false
     @Published var cpuFilterText: String = ""
     @Published var menuBarStyle: MenuBarDisplayStyle = .full

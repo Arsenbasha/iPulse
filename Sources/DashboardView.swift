@@ -347,12 +347,8 @@ struct DashboardView: View {
                     }
 
                     HStack(spacing: 10) {
-                        miniSubBar(title: "Renderer", pct: snap.gpu.rendererUtilization, color: PulseTheme.purple)
-                        miniSubBar(title: "Tiler", pct: snap.gpu.tilerUtilization, color: PulseTheme.magenta)
-                    }
-                    .contentShape(Rectangle())
-                    .onHover { hovering in
-                        vm.hoveredGPUInspector = hovering
+                        rendererTileItem()
+                        tilerTileItem()
                     }
 
                     Divider().overlay(Color.white.opacity(0.08))
@@ -849,6 +845,178 @@ struct DashboardView: View {
         }
         .padding(12)
         .frame(width: 268)
+        .background(PulseTheme.cardBg)
+        .preferredColorScheme(.dark)
+    }
+
+    private func rendererTileItem() -> some View {
+        let hovered = vm.hoveredRendererInspector
+        let color = PulseTheme.purple
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Renderer")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(hovered ? .white : .white.opacity(0.7))
+                Spacer()
+                Text(String(format: "%.0f%%", snap.gpu.rendererUtilization))
+                    .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            NeonBar(percent: snap.gpu.rendererUtilization, colors: [color.opacity(0.75), color], height: 5)
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(hovered ? color.opacity(0.16) : Color.white.opacity(0.035))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(hovered ? color.opacity(0.75) : Color.clear, lineWidth: 1)
+                )
+        )
+        .scaleEffect(hovered ? 1.04 : 1.0)
+        .animation(.easeOut(duration: 0.14), value: hovered)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            vm.hoveredRendererInspector = hovering
+        }
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.16)) {
+                vm.selectedTab = .gpu
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { vm.hoveredRendererInspector },
+            set: { _ in }
+        ), arrowEdge: .leading) {
+            rendererHoverInspector()
+        }
+    }
+
+    private func tilerTileItem() -> some View {
+        let hovered = vm.hoveredTilerInspector
+        let color = PulseTheme.magenta
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Tiler")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(hovered ? .white : .white.opacity(0.7))
+                Spacer()
+                Text(String(format: "%.0f%%", snap.gpu.tilerUtilization))
+                    .font(.system(size: 10.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            NeonBar(percent: snap.gpu.tilerUtilization, colors: [color.opacity(0.75), color], height: 5)
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(hovered ? color.opacity(0.16) : Color.white.opacity(0.035))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(hovered ? color.opacity(0.75) : Color.clear, lineWidth: 1)
+                )
+        )
+        .scaleEffect(hovered ? 1.04 : 1.0)
+        .animation(.easeOut(duration: 0.14), value: hovered)
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            vm.hoveredTilerInspector = hovering
+        }
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.16)) {
+                vm.selectedTab = .gpu
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { vm.hoveredTilerInspector },
+            set: { _ in }
+        ), arrowEdge: .leading) {
+            tilerHoverInspector()
+        }
+    }
+
+    private func rendererHoverInspector() -> some View {
+        let color = PulseTheme.purple
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text("Renderer — Motor de Píxeles & Metal")
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(String(format: "%.0f%%", snap.gpu.rendererUtilization))
+                    .font(.system(size: 12.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            Text("Ejecuta shaders de fragmento, texturas, efectos visuales y cómputo Metal/IA.")
+                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.62))
+
+            LiveAreaChart(primary: snap.gpuRendererHistory, primaryColor: color, fixedMax: 100.0)
+                .frame(height: 44)
+
+            HStack {
+                Text("GPU Global: \(String(format: "%.0f%%", snap.gpu.deviceUtilization))")
+                    .foregroundStyle(.white.opacity(0.8))
+                Spacer()
+                Text("VRAM Activa: \(ByteFmt.memoryAligned(snap.gpu.inUseMemoryBytes))")
+                    .foregroundStyle(PulseTheme.cyan)
+            }
+            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+
+            HStack {
+                Text("Driver Alloc: \(ByteFmt.memoryAligned(snap.gpu.allocMemoryBytes))")
+                Spacer()
+                Text("PB: \(ByteFmt.memory(snap.gpu.allocatedPBBytes))")
+            }
+            .font(.system(size: 9, weight: .medium, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(12)
+        .frame(width: 282)
+        .background(PulseTheme.cardBg)
+        .preferredColorScheme(.dark)
+    }
+
+    private func tilerHoverInspector() -> some View {
+        let color = PulseTheme.magenta
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text("Tiler — Geometría & Mosaicos (TBDR)")
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(String(format: "%.0f%%", snap.gpu.tilerUtilization))
+                    .font(.system(size: 12.5, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            Text("Procesa vértices 3D y divide cada fotograma en mosaicos (tiles) antes de renderizar.")
+                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.62))
+
+            LiveAreaChart(primary: snap.gpuTilerHistory, primaryColor: color, fixedMax: 100.0)
+                .frame(height: 44)
+
+            HStack {
+                Text("Tiled Scene: \(ByteFmt.memory(snap.gpu.tiledSceneBytes))")
+                    .foregroundStyle(PulseTheme.cyan)
+                Spacer()
+                Text("Renderer: \(String(format: "%.0f%%", snap.gpu.rendererUtilization))")
+                    .foregroundStyle(PulseTheme.purple)
+            }
+            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+
+            HStack {
+                Text("GPU Global: \(String(format: "%.0f%%", snap.gpu.deviceUtilization))")
+                Spacer()
+                Text("Clic para pestaña GPU & Energía")
+            }
+            .font(.system(size: 9, weight: .medium, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(12)
+        .frame(width: 282)
         .background(PulseTheme.cardBg)
         .preferredColorScheme(.dark)
     }

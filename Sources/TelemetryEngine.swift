@@ -179,6 +179,8 @@ struct SystemSnapshot: Sendable {
     var eClusterHistory: [Double] = Array(repeating: 0, count: 60)
     var cpuTempHistory: [Double] = Array(repeating: 0, count: 60)
     var gpuHistory: [Double] = Array(repeating: 0, count: 60)
+    var gpuRendererHistory: [Double] = Array(repeating: 0, count: 60)
+    var gpuTilerHistory: [Double] = Array(repeating: 0, count: 60)
     var gpuVRAMHistory: [Double] = Array(repeating: 0, count: 60)
     var memHistory: [Double] = Array(repeating: 0, count: 60)
     var netDownHistory: [Double] = Array(repeating: 0, count: 60)
@@ -362,6 +364,8 @@ final class TelemetrySampler: @unchecked Sendable {
     private var eClusterHistory = Array(repeating: 0.0, count: 60)
     private var cpuTempHistory = Array(repeating: 0.0, count: 60)
     private var gpuHistory = Array(repeating: 0.0, count: 60)
+    private var gpuRendererHistory = Array(repeating: 0.0, count: 60)
+    private var gpuTilerHistory = Array(repeating: 0.0, count: 60)
     private var gpuVRAMHistory = Array(repeating: 0.0, count: 60)
     private var memHistory = Array(repeating: 0.0, count: 60)
     private var netDownHistory = Array(repeating: 0.0, count: 60)
@@ -489,6 +493,8 @@ final class TelemetrySampler: @unchecked Sendable {
             appendHistory(&eClusterHistory, snap.eClusterUsage)
             appendHistory(&cpuTempHistory, snap.cpuDieTempCelsius)
             appendHistory(&gpuHistory, snap.gpu.deviceUtilization)
+            appendHistory(&gpuRendererHistory, snap.gpu.rendererUtilization)
+            appendHistory(&gpuTilerHistory, snap.gpu.tilerUtilization)
             appendHistory(&gpuVRAMHistory, Double(snap.gpu.inUseMemoryBytes) / 1_048_576.0) // MB
             appendHistory(&memHistory, snap.memUsedPercent)
             appendHistory(&netDownHistory, snap.netDownBytesPerSec)
@@ -503,6 +509,8 @@ final class TelemetrySampler: @unchecked Sendable {
         snap.eClusterHistory = eClusterHistory
         snap.cpuTempHistory = cpuTempHistory
         snap.gpuHistory = gpuHistory
+        snap.gpuRendererHistory = gpuRendererHistory
+        snap.gpuTilerHistory = gpuTilerHistory
         snap.gpuVRAMHistory = gpuVRAMHistory
         snap.memHistory = memHistory
         snap.netDownHistory = netDownHistory
