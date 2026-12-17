@@ -43,6 +43,10 @@ typedef struct {
 typedef struct {
     uint64_t rx_bytes;
     uint64_t tx_bytes;
+    uint64_t rx_packets;
+    uint64_t tx_packets;
+    uint64_t rx_errors;
+    uint64_t tx_errors;
     char primary_iface[32];
     char primary_ip[64];
 } pm_net_stats_t;
@@ -195,6 +199,10 @@ static inline bool pm_get_net_stats(pm_net_stats_t *out) {
             uint64_t ob = (uint64_t)ifd->ifi_obytes;
             out->rx_bytes += ib;
             out->tx_bytes += ob;
+            out->rx_packets += (uint64_t)ifd->ifi_ipackets;
+            out->tx_packets += (uint64_t)ifd->ifi_opackets;
+            out->rx_errors  += (uint64_t)ifd->ifi_ierrors;
+            out->tx_errors  += (uint64_t)ifd->ifi_oerrors;
 
             if ((ib + ob) > bestBytes) {
                 bestBytes = ib + ob;

@@ -176,6 +176,14 @@ struct SystemSnapshot: Sendable {
     var netPeakUpBytesPerSec: Double = 0
     var netTotalDownBytes: UInt64 = 0
     var netTotalUpBytes: UInt64 = 0
+    var netRxPacketsPerSec: Double = 0
+    var netTxPacketsPerSec: Double = 0
+    var netTotalRxPackets: UInt64 = 0
+    var netTotalTxPackets: UInt64 = 0
+    var netRxErrors: UInt64 = 0
+    var netTxErrors: UInt64 = 0
+    var netLatencyMs: Double = 0
+    var netIsOnline: Bool = true
     var primaryInterface: String = "en0"
     var primaryIP: String = "—"
 
@@ -211,6 +219,7 @@ struct SystemSnapshot: Sendable {
     var swapHistoryMB: [Double] = Array(repeating: 0, count: 60)
     var netDownHistory: [Double] = Array(repeating: 0, count: 60)
     var netUpHistory: [Double] = Array(repeating: 0, count: 60)
+    var netLatencyHistoryMs: [Double] = Array(repeating: 0, count: 60)
     var diskReadHistory: [Double] = Array(repeating: 0, count: 60)
     var diskWriteHistory: [Double] = Array(repeating: 0, count: 60)
     var wattsHistory: [Double] = Array(repeating: 0, count: 60)
@@ -373,10 +382,16 @@ final class TelemetrySampler: @unchecked Sendable {
     private var prevSampleTime: TimeInterval = 0
     private var prevNetRx: UInt64 = 0
     private var prevNetTx: UInt64 = 0
+    private var prevNetRxPkts: UInt64 = 0
+    private var prevNetTxPkts: UInt64 = 0
     private var baseNetRx: UInt64 = 0
     private var baseNetTx: UInt64 = 0
     private var peakNetDown: Double = 0
     private var peakNetUp: Double = 0
+    private let pingQueue = DispatchQueue(label: "com.ipulse.netping", qos: .utility)
+    private var lastMeasuredLatencyMs: Double = 0
+    private var lastMeasuredOnline: Bool = true
+    private var pingInFlight: Bool = false
 
     private var prevDiskReadBytes: UInt64 = 0
     private var prevDiskWriteBytes: UInt64 = 0
@@ -416,6 +431,7 @@ final class TelemetrySampler: @unchecked Sendable {
     private var swapHistoryMB = Array(repeating: 0.0, count: 60)
     private var netDownHistory = Array(repeating: 0.0, count: 60)
     private var netUpHistory = Array(repeating: 0.0, count: 60)
+    private var netLatencyHistoryMs = Array(repeating: 0.0, count: 60)
     private var diskReadHistory = Array(repeating: 0.0, count: 60)
     private var diskWriteHistory = Array(repeating: 0.0, count: 60)
     private var wattsHistory = Array(repeating: 0.0, count: 60)
@@ -549,6 +565,7 @@ final class TelemetrySampler: @unchecked Sendable {
             appendHistory(&swapHistoryMB, Double(snap.swapUsedBytes) / 1_048_576.0)
             appendHistory(&netDownHistory, snap.netDownBytesPerSec)
             appendHistory(&netUpHistory, snap.netUpBytesPerSec)
+            appendHistory(&netLatencyHistoryMs, snap.netLatencyMs)
             appendHistory(&diskReadHistory, snap.diskReadBytesPerSec)
             appendHistory(&diskWriteHistory, snap.diskWriteBytesPerSec)
             appendHistory(&wattsHistory, snap.power.systemWatts)
@@ -567,6 +584,7 @@ final class TelemetrySampler: @unchecked Sendable {
         snap.swapHistoryMB = swapHistoryMB
         snap.netDownHistory = netDownHistory
         snap.netUpHistory = netUpHistory
+        snap.netLatencyHistoryMs = netLatencyHistoryMs
         snap.diskReadHistory = diskReadHistory
         snap.diskWriteHistory = diskWriteHistory
         snap.wattsHistory = wattsHistory
@@ -800,23 +818,75 @@ final class TelemetrySampler: @unchecked Sendable {
             baseNetTx = net.tx_bytes
             prevNetRx = net.rx_bytes
             prevNetTx = net.tx_bytes
+            prevNetRxPkts = net.rx_packets
+            prevNetTxPkts = net.tx_packets
         } else if dt > 0 {
             let drx = net.rx_bytes >= prevNetRx ? net.rx_bytes - prevNetRx : 0
             let dtx = net.tx_bytes >= prevNetTx ? net.tx_bytes - prevNetTx : 0
+            let drxp = net.rx_packets >= prevNetRxPkts ? net.rx_packets - prevNetRxPkts : 0
+            let dtxp = net.tx_packets >= prevNetTxPkts ? net.tx_packets - prevNetTxPkts : 0
             let downSpeed = Double(drx) / dt
             let upSpeed = Double(dtx) / dt
             snap.netDownBytesPerSec = downSpeed
             snap.netUpBytesPerSec = upSpeed
+            snap.netRxPacketsPerSec = Double(drxp) / dt
+            snap.netTxPacketsPerSec = Double(dtxp) / dt
             peakNetDown = max(peakNetDown, downSpeed)
             peakNetUp = max(peakNetUp, upSpeed)
             prevNetRx = net.rx_bytes
             prevNetTx = net.tx_bytes
+            prevNetRxPkts = net.rx_packets
+            prevNetTxPkts = net.tx_packets
         }
 
         snap.netPeakDownBytesPerSec = peakNetDown
         snap.netPeakUpBytesPerSec = peakNetUp
         snap.netTotalDownBytes = net.rx_bytes >= baseNetRx ? (net.rx_bytes - baseNetRx) : net.rx_bytes
         snap.netTotalUpBytes = net.tx_bytes >= baseNetTx ? (net.tx_bytes - baseNetTx) : net.tx_bytes
+        snap.netTotalRxPackets = net.rx_packets
+        snap.netTotalTxPackets = net.tx_packets
+        snap.netRxErrors = net.rx_errors
+        snap.netTxErrors = net.tx_errors
+        snap.netLatencyMs = lastMeasuredLatencyMs
+        snap.netIsOnline = lastMeasuredOnline
+
+        if (tickCounter <= 2 || tickCounter % 3 == 0) && !pingInFlight {
+            pingInFlight = true
+            pingQueue.async { [weak self] in
+                let (ms, ok) = Self.measureTCPLatencyMs(host: "1.1.1.1", port: 443)
+                self?.queue.async {
+                    if ok {
+                        self?.lastMeasuredLatencyMs = ms
+                    }
+                    self?.lastMeasuredOnline = ok
+                    self?.pingInFlight = false
+                }
+            }
+        }
+    }
+
+    private static func measureTCPLatencyMs(host: String, port: UInt16) -> (Double, Bool) {
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = port.bigEndian
+        inet_pton(AF_INET, host, &addr.sin_addr)
+
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return (0, false) }
+        defer { close(fd) }
+
+        var tv = timeval(tv_sec: 1, tv_usec: 500_000)
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let res = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000.0
+        return res == 0 ? (elapsedMs, true) : (0, false)
     }
 
     // MARK: - Disk I/O & Volumes

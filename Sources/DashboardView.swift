@@ -38,6 +38,8 @@ struct DashboardView: View {
                         GPUDetailView(vm: vm, feed: feed)
                     } else if vm.selectedTab == .memory {
                         MemoryDetailView(vm: vm, feed: feed)
+                    } else if vm.selectedTab == .network {
+                        NetworkDetailView(vm: vm, feed: feed)
                     } else {
                         WidgetGalleryCard(vm: vm, compact: false).equatable()
                         heroRow
@@ -490,20 +492,41 @@ struct DashboardView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            // Network Card
+            // Network Card (Click opens Network tab, hover Down/Up for live Popover)
             GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
-                        Label("Tráfico de Red en Tiempo Real", systemImage: "antenna.radiowaves.left.and.right")
-                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                        HStack(spacing: 7) {
+                            Label("Tráfico de Red en Tiempo Real", systemImage: "antenna.radiowaves.left.and.right")
+                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Text("Abrir pestaña →")
+                                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
+                                .foregroundStyle(PulseTheme.cyan)
+                        }
                         Spacer()
-                        Text("\(snap.primaryInterface) • \(snap.primaryIP)")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(.white.opacity(0.55))
+                        HStack(spacing: 8) {
+                            if snap.netLatencyMs > 0 {
+                                Text(String(format: "%.0f ms", snap.netLatencyMs))
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(snap.netLatencyMs > 80 ? PulseTheme.amber : PulseTheme.emerald)
+                            }
+                            Text("\(snap.primaryInterface) • \(snap.primaryIP)")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .network
+                        }
                     }
 
-                    HStack(spacing: 16) {
+                    HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("BAJADA ACTUAL")
                                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
@@ -515,7 +538,26 @@ struct DashboardView: View {
                                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.white.opacity(0.5))
                         }
+                        .padding(7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(vm.hoveredNetSide == "down" ? PulseTheme.cyan.opacity(0.13) : Color.clear)
+                        )
+                        .scaleEffect(vm.hoveredNetSide == "down" ? 1.03 : 1.0)
+                        .animation(.easeOut(duration: 0.13), value: vm.hoveredNetSide)
+                        .contentShape(Rectangle())
+                        .onHover { h in
+                            vm.hoveredNetSide = h ? "down" : (vm.hoveredNetSide == "down" ? nil : vm.hoveredNetSide)
+                        }
+                        .onTapGesture {
+                            withAnimation(.easeOut(duration: 0.16)) { vm.selectedTab = .network }
+                        }
+                        .popover(isPresented: Binding(get: { vm.hoveredNetSide == "down" }, set: { _ in }), arrowEdge: .top) {
+                            networkHoverInspector(isDown: true)
+                        }
+
                         Spacer()
+
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("SUBIDA ACTUAL")
                                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
@@ -526,6 +568,23 @@ struct DashboardView: View {
                             Text("Pico: \(ByteFmt.speed(snap.netPeakUpBytesPerSec)) • Sesión: \(ByteFmt.memory(snap.netTotalUpBytes))")
                                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.white.opacity(0.5))
+                        }
+                        .padding(7)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(vm.hoveredNetSide == "up" ? PulseTheme.orange.opacity(0.13) : Color.clear)
+                        )
+                        .scaleEffect(vm.hoveredNetSide == "up" ? 1.03 : 1.0)
+                        .animation(.easeOut(duration: 0.13), value: vm.hoveredNetSide)
+                        .contentShape(Rectangle())
+                        .onHover { h in
+                            vm.hoveredNetSide = h ? "up" : (vm.hoveredNetSide == "up" ? nil : vm.hoveredNetSide)
+                        }
+                        .onTapGesture {
+                            withAnimation(.easeOut(duration: 0.16)) { vm.selectedTab = .network }
+                        }
+                        .popover(isPresented: Binding(get: { vm.hoveredNetSide == "up" }, set: { _ in }), arrowEdge: .top) {
+                            networkHoverInspector(isDown: false)
                         }
                     }
 
@@ -1466,6 +1525,43 @@ struct DashboardView: View {
         }
         .padding(12)
         .frame(width: 278)
+        .background(PulseTheme.cardBg)
+        .preferredColorScheme(.dark)
+    }
+
+    private func networkHoverInspector(isDown: Bool) -> some View {
+        let color = isDown ? PulseTheme.cyan : PulseTheme.orange
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(isDown ? "Bajada (RX) — \(snap.primaryInterface)" : "Subida (TX) — \(snap.primaryInterface)")
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(ByteFmt.speed(isDown ? snap.netDownBytesPerSec : snap.netUpBytesPerSec))
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(color)
+            }
+            Divider().overlay(Color.white.opacity(0.1))
+            HStack {
+                Text("Paquetes/s: \(String(format: "%.0f", isDown ? snap.netRxPacketsPerSec : snap.netTxPacketsPerSec))")
+                Spacer()
+                Text("Errores: \(isDown ? snap.netRxErrors : snap.netTxErrors)")
+            }
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.75))
+
+            HStack {
+                Text("Pico: \(ByteFmt.speed(isDown ? snap.netPeakDownBytesPerSec : snap.netPeakUpBytesPerSec))")
+                Spacer()
+                Text(snap.netLatencyMs > 0 ? String(format: "Ping: %.1f ms", snap.netLatencyMs) : "Offline")
+                    .foregroundStyle(PulseTheme.emerald)
+            }
+            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.65))
+        }
+        .padding(12)
+        .frame(width: 268)
         .background(PulseTheme.cardBg)
         .preferredColorScheme(.dark)
     }
