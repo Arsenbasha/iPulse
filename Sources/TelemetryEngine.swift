@@ -1109,10 +1109,9 @@ final class HIDThermalReader: @unchecked Sendable {
     private typealias GetFloatFn = @convention(c) (AnyObject, Int32) -> Double
 
     private var client: AnyObject?
-    private var copyServicesFn: CopyServicesFn?
-    private var copyPropFn: CopyPropFn?
     private var copyEventFn: CopyEventFn?
     private var getFloatFn: GetFloatFn?
+    private var cachedDieServices: [(idx: Int, svc: AnyObject)] = []
 
     init() {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW) else { return }
@@ -1127,8 +1126,8 @@ final class HIDThermalReader: @unchecked Sendable {
 
         let create = unsafeBitCast(cSym, to: CreateFn.self)
         let setMatch = unsafeBitCast(mSym, to: SetMatchFn.self)
-        self.copyServicesFn = unsafeBitCast(sSym, to: CopyServicesFn.self)
-        self.copyPropFn = unsafeBitCast(pSym, to: CopyPropFn.self)
+        let copyServices = unsafeBitCast(sSym, to: CopyServicesFn.self)
+        let copyProp = unsafeBitCast(pSym, to: CopyPropFn.self)
         self.copyEventFn = unsafeBitCast(eSym, to: CopyEventFn.self)
         self.getFloatFn = unsafeBitCast(fSym, to: GetFloatFn.self)
 
@@ -1136,43 +1135,47 @@ final class HIDThermalReader: @unchecked Sendable {
             let match: [String: Any] = ["PrimaryUsagePage": 0xff00, "PrimaryUsage": 5]
             setMatch(cl, match as CFDictionary)
             self.client = cl
+
+            if let services = copyServices(cl)?.takeRetainedValue() as? [AnyObject] {
+                var pmu2: [(Int, AnyObject)] = []
+                var pmu1: [(Int, AnyObject)] = []
+                var others: [(Int, AnyObject)] = []
+                for svc in services {
+                    guard let name = copyProp(svc, "Product" as CFString)?.takeRetainedValue() as? String else { continue }
+                    if name.hasPrefix("PMU2 tdie") {
+                        let idx = Int(name.replacingOccurrences(of: "PMU2 tdie", with: "")) ?? 99
+                        pmu2.append((idx, svc))
+                    } else if name.hasPrefix("PMU tdie") {
+                        let idx = Int(name.replacingOccurrences(of: "PMU tdie", with: "")) ?? 99
+                        pmu1.append((idx, svc))
+                    } else if name.contains("tdie") || name.contains("Tp") || name.contains("Te") {
+                        others.append((others.count, svc))
+                    }
+                }
+                let chosen = !pmu2.isEmpty ? pmu2 : (!pmu1.isEmpty ? pmu1 : others)
+                self.cachedDieServices = chosen.sorted { $0.0 < $1.0 }
+            }
         }
     }
 
     func readCoreAndDieTemperatures(coreCount: Int, eCount: Int) -> (perCore: [Double], dieAvg: Double) {
-        guard let cl = client,
-              let copyServices = copyServicesFn,
-              let copyProp = copyPropFn,
+        guard !cachedDieServices.isEmpty,
               let copyEvent = copyEventFn,
-              let getFloat = getFloatFn,
-              let services = copyServices(cl)?.takeRetainedValue() as? [AnyObject] else {
+              let getFloat = getFloatFn else {
             return (Array(repeating: 0, count: coreCount), 0)
         }
 
-        var pmu2DieTemps: [(Int, Double)] = []
-        var pmuDieTemps: [(Int, Double)] = []
-        var fallbackTemps: [Double] = []
+        var allSensors: [Double] = []
+        allSensors.reserveCapacity(cachedDieServices.count)
 
-        for svc in services {
-            guard let name = copyProp(svc, "Product" as CFString)?.takeRetainedValue() as? String else { continue }
-            guard let ev = copyEvent(svc, 15, 0, 0)?.takeRetainedValue() else { continue }
+        for item in cachedDieServices {
+            guard let ev = copyEvent(item.svc, 15, 0, 0)?.takeRetainedValue() else { continue }
             let temp = getFloat(ev, 15 << 16)
-            guard temp > 15.0 && temp < 125.0 else { continue }
-
-            // On Apple M4, PMU2 tdie* tracks the SoC/CPU core die sensors (~45-85°C), while PMU tdie* tracks high-power VR/package zones
-            if name.hasPrefix("PMU2 tdie") {
-                let idx = Int(name.replacingOccurrences(of: "PMU2 tdie", with: "")) ?? 99
-                pmu2DieTemps.append((idx, temp))
-            } else if name.hasPrefix("PMU tdie") {
-                let idx = Int(name.replacingOccurrences(of: "PMU tdie", with: "")) ?? 99
-                pmuDieTemps.append((idx, temp))
-            } else if name.contains("tdie") || name.contains("Tp") || name.contains("Te") {
-                fallbackTemps.append(temp)
+            if temp > 15.0 && temp < 125.0 {
+                allSensors.append(temp)
             }
         }
 
-        let primarySensors = (pmu2DieTemps.isEmpty ? pmuDieTemps : pmu2DieTemps).sorted { $0.0 < $1.0 }.map { $0.1 }
-        let allSensors = !primarySensors.isEmpty ? primarySensors : fallbackTemps
         guard !allSensors.isEmpty else {
             return (Array(repeating: 0, count: coreCount), 0)
         }
