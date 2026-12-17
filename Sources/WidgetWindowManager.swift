@@ -275,7 +275,7 @@ struct WidgetGalleryCard: View, Equatable {
             VStack(alignment: .leading, spacing: compact ? 8 : 12) {
                 // Header + Global Mode Controls
                 HStack(spacing: 8) {
-                    Label("Widgets de Escritorio en Vivo", systemImage: "square.grid.2x2.fill")
+                    Label(L10n.widgetsTitle, systemImage: "square.grid.2x2.fill")
                         .font(.system(size: compact ? 11 : 13.5, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
 
@@ -287,7 +287,7 @@ struct WidgetGalleryCard: View, Equatable {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: vm.widgetsFloatingHUD ? "macwindow.on.rectangle" : "desktopcomputer")
-                            Text(vm.widgetsFloatingHUD ? "Flotante (HUD)" : "Escritorio")
+                            Text(vm.widgetsFloatingHUD ? L10n.widgetFloating : L10n.widgetDesktop)
                         }
                         .font(.system(size: compact ? 9.5 : 10.5, weight: .bold, design: .rounded))
                         .padding(.horizontal, 8)
@@ -306,7 +306,7 @@ struct WidgetGalleryCard: View, Equatable {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: vm.widgetsClickThrough ? "lock.fill" : "hand.draw.fill")
-                            Text(vm.widgetsClickThrough ? "Clic-a-través" : "Movibles")
+                            Text(vm.widgetsClickThrough ? L10n.widgetClickThrough : L10n.widgetMovable)
                         }
                         .font(.system(size: compact ? 9.5 : 10.5, weight: .bold, design: .rounded))
                         .padding(.horizontal, 8)
@@ -325,7 +325,7 @@ struct WidgetGalleryCard: View, Equatable {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "sparkles.rectangle.stack")
-                                Text("Alinear")
+                                Text(L10n.widgetAlign)
                             }
                             .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 8)

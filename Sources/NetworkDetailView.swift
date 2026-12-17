@@ -23,7 +23,7 @@ struct NetworkDetailView: View {
         return GlassCard(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label("Test de Velocidad de Internet", systemImage: "speedometer")
+                    Label(L10n.speedTestTitle, systemImage: "speedometer")
                         .font(.system(size: 13.5, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                     pillBadge(
@@ -48,7 +48,7 @@ struct NetworkDetailView: View {
                         HStack(spacing: 5) {
                             Image(systemName: st.isRunning ? "stop.fill" : "play.fill")
                                 .font(.system(size: 10, weight: .bold))
-                            Text(st.isRunning ? "Detener" : (st.phase == .finished ? "Repetir Test" : "Iniciar Test"))
+                            Text(st.isRunning ? L10n.speedStop : (st.phase == .finished ? L10n.speedRepeat : L10n.speedStart))
                                 .font(.system(size: 11, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 12)

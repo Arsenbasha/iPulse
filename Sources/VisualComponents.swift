@@ -30,11 +30,11 @@ enum PulseTheme {
 
     static func pressureInfo(_ level: Int, usedPct: Double, swapUsedBytes: UInt64 = 0) -> (String, Color) {
         if level >= 4 || usedPct >= 92 {
-            return ("Crítica", coral)
+            return (L10n.lblPressureCrit, coral)
         } else if level >= 2 || usedPct >= 82 || swapUsedBytes >= 1_610_612_736 {
-            return ("Moderada", amber)
+            return (L10n.lblPressureMod, amber)
         } else {
-            return ("Óptima", emerald)
+            return (L10n.lblPressureOpt, emerald)
         }
     }
 

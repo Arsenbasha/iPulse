@@ -11,14 +11,27 @@ final class TelemetryFeed: ObservableObject {
 // MARK: - Dashboard Tabs
 
 enum DashboardTab: String, CaseIterable, Identifiable {
-    case overview = "Vista General"
-    case cpu = "CPU & Núcleos"
-    case gpu = "GPU & Energía"
-    case memory = "Memoria & Swap"
-    case network = "Red"
-    case disks = "Discos"
+    case overview
+    case cpu
+    case gpu
+    case memory
+    case network
+    case disks
 
-    var id: String { rawValue }
+    var id: Self { self }
+
+    @MainActor
+    var title: String {
+        switch self {
+        case .overview: return L10n.tabOverview
+        case .cpu: return L10n.tabCPU
+        case .gpu: return L10n.tabGPU
+        case .memory: return L10n.tabMemory
+        case .network: return L10n.tabNetwork
+        case .disks: return L10n.tabDisks
+        }
+    }
+
     var icon: String {
         switch self {
         case .overview: return "rectangle.3.group.fill"
@@ -86,6 +99,7 @@ final class AppViewModel: ObservableObject {
     @Published var widgetsOpacity: Double = 0.88
     @Published var showPopoverWidgets: Bool = false
     @Published var visualSettings: ProVisualSettings = ProVisualSettings()
+    @Published var appLanguage: AppLanguage = .auto
     @Published var showStudioPanel: Bool = false
 
     fileprivate weak var delegate: AppDelegate?
@@ -96,8 +110,10 @@ final class AppViewModel: ObservableObject {
     private let defaultsKey = "com.pulsemac.widgets.v1"
     private let themeDefaultsKey = "com.ipulse.visualSettings.v1"
     private let tabsDefaultsKey = "com.ipulse.detectBrowserTabs.v1"
+    private let langDefaultsKey = "com.ipulse.language.v1"
 
     init() {
+        loadLanguage()
         loadVisualSettings()
         loadWidgetPreferences()
         detectBrowserTabs = UserDefaults.standard.bool(forKey: tabsDefaultsKey)
@@ -129,6 +145,21 @@ final class AppViewModel: ObservableObject {
             }
         }
         sampler.start(interval: refreshInterval)
+    }
+
+    func setLanguage(_ lang: AppLanguage) {
+        appLanguage = lang
+        L10n.selected = lang
+        UserDefaults.standard.set(lang.rawValue, forKey: langDefaultsKey)
+        delegate?.pushSnapshotToVisibleSurfaces()
+    }
+
+    private func loadLanguage() {
+        if let raw = UserDefaults.standard.string(forKey: langDefaultsKey),
+           let parsed = AppLanguage(rawValue: raw) {
+            appLanguage = parsed
+            L10n.selected = parsed
+        }
     }
 
     func toggleBrowserTabDetection() {

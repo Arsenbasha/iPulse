@@ -127,7 +127,7 @@ struct DashboardView: View {
                         } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: "paintpalette.fill")
-                                Text("Temas")
+                                Text(L10n.btnThemes)
                             }
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 10)
@@ -145,7 +145,7 @@ struct DashboardView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: vm.alwaysOnTop ? "pin.fill" : "pin")
-                                Text(vm.alwaysOnTop ? "Fijo" : "Fijar")
+                                Text(vm.alwaysOnTop ? L10n.btnPinned : L10n.btnPin)
                             }
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 10)
@@ -173,7 +173,7 @@ struct DashboardView: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: tab.icon)
                                         .font(.system(size: 11, weight: .bold))
-                                    Text(tab.rawValue)
+                                    Text(tab.title)
                                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
                                 }
                                 .padding(.horizontal, 12)
@@ -198,8 +198,8 @@ struct DashboardView: View {
 
                 // Row 3: Clean Telemetry Status Strip
                 HStack(spacing: 14) {
-                    Label("Activo: \(ByteFmt.uptime(snap.uptimeSeconds))", systemImage: "clock")
-                    Label(String(format: "Carga: %.2f / %.2f / %.2f", snap.loadAvg1, snap.loadAvg5, snap.loadAvg15), systemImage: "chart.bar.xaxis")
+                    Label("\(L10n.lblUptime): \(ByteFmt.uptime(snap.uptimeSeconds))", systemImage: "clock")
+                    Label(String(format: "%@: %.2f / %.2f / %.2f", L10n.lblLoad, snap.loadAvg1, snap.loadAvg5, snap.loadAvg15), systemImage: "chart.bar.xaxis")
                     Label("\(snap.primaryInterface) • \(snap.primaryIP)", systemImage: "wifi")
                     if snap.cpuDieTempCelsius > 0 {
                         Label(String(format: "Die: %.1f °C", snap.cpuDieTempCelsius), systemImage: "thermometer.medium")
@@ -262,17 +262,17 @@ struct DashboardView: View {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 7) {
-                                Label("Procesador & Núcleos en Tiempo Real", systemImage: "cpu.fill")
+                                Label(L10n.cpuTitle, systemImage: "cpu.fill")
                                     .font(.system(size: 13.5, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
-                                Text("Abrir pestaña →")
+                                Text(L10n.openTabHint)
                                     .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
                                     .foregroundStyle(PulseTheme.cyan)
                             }
-                            Text(String(format: "Usuario %.1f%%  •  Sistema %.1f%%  •  Libre %.1f%%  •  Die %.1f°C", snap.cpuUser, snap.cpuSystem, snap.cpuIdle, snap.cpuDieTempCelsius))
+                            Text(String(format: "%@ %.1f%%  •  %@ %.1f%%  •  %@ %.1f%%  •  Die %.1f°C", L10n.lblUser, snap.cpuUser, L10n.lblSystem, snap.cpuSystem, L10n.lblIdle, snap.cpuIdle, snap.cpuDieTempCelsius))
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.white.opacity(0.58))
                         }
@@ -328,10 +328,10 @@ struct DashboardView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 7) {
-                                Label("GPU & Energía del Sistema", systemImage: "sparkles.tv.fill")
+                                Label(L10n.gpuTitle, systemImage: "sparkles.tv.fill")
                                     .font(.system(size: 13.5, weight: .bold, design: .rounded))
                                     .foregroundStyle(.white)
-                                Text("Abrir pestaña →")
+                                Text(L10n.openTabHint)
                                     .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
@@ -474,10 +474,10 @@ struct DashboardView: View {
                     let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent, swapUsedBytes: snap.swapUsedBytes)
                     HStack {
                         HStack(spacing: 7) {
-                            Label("Memoria Unificada & Swap", systemImage: "memorychip.fill")
+                            Label(L10n.memTitle, systemImage: "memorychip.fill")
                                 .font(.system(size: 13.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
-                            Text("Abrir pestaña →")
+                            Text(L10n.openTabHint)
                                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
@@ -485,10 +485,10 @@ struct DashboardView: View {
                                 .foregroundStyle(PulseTheme.emerald)
                         }
                         Spacer()
-                        Text("Disponible: \(ByteFmt.memoryAligned(snap.memFreeBytes))")
+                        Text("\(L10n.lblAvailable): \(ByteFmt.memoryAligned(snap.memFreeBytes))")
                             .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                             .foregroundStyle(.white.opacity(0.55))
-                        badgePill(text: "Presión \(pLabel)", color: pColor)
+                        badgePill(text: "\(L10n.lblPressure) \(pLabel)", color: pColor)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -501,7 +501,7 @@ struct DashboardView: View {
                         let usedGB = Double(snap.memUsedBytes) / 1_073_741_824.0
                         let totGB = Double(snap.memTotalBytes) / 1_073_741_824.0
                         NeonArcGauge(
-                            title: "USADA",
+                            title: L10n.lblUsed,
                             valueText: String(format: "%.0f%%", snap.memUsedPercent),
                             subtitle: String(format: "%.1f/%.0f GB", usedGB, totGB),
                             percent: snap.memUsedPercent,
@@ -517,12 +517,12 @@ struct DashboardView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 4) {
-                            memInteractiveRow(id: "apps", label: "Memoria de Apps", value: ByteFmt.memoryAligned(snap.memAppBytes), color: PulseTheme.cyan)
-                            memInteractiveRow(id: "wired", label: "Memoria Wired (Kernel)", value: ByteFmt.memoryAligned(snap.memWiredBytes), color: PulseTheme.amber)
-                            memInteractiveRow(id: "comp", label: "Comprimida", value: ByteFmt.memoryAligned(snap.memCompressedBytes), color: PulseTheme.purple)
-                            memInteractiveRow(id: "cache", label: "Caché Purgable (Reclamable)", value: ByteFmt.memoryAligned(snap.memCachedBytes), color: PulseTheme.blue)
-                            memInteractiveRow(id: "free", label: "RAM Libre (Sin asignar)", value: ByteFmt.memoryAligned(snap.memPureFreeBytes), color: PulseTheme.emerald)
-                            memInteractiveRow(id: "swap", label: "Swap en SSD", value: snap.swapSummaryText, color: snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
+                            memInteractiveRow(id: "apps", label: L10n.memApps, value: ByteFmt.memoryAligned(snap.memAppBytes), color: PulseTheme.cyan)
+                            memInteractiveRow(id: "wired", label: L10n.memWired, value: ByteFmt.memoryAligned(snap.memWiredBytes), color: PulseTheme.amber)
+                            memInteractiveRow(id: "comp", label: L10n.memCompressed, value: ByteFmt.memoryAligned(snap.memCompressedBytes), color: PulseTheme.purple)
+                            memInteractiveRow(id: "cache", label: L10n.memCached, value: ByteFmt.memoryAligned(snap.memCachedBytes), color: PulseTheme.blue)
+                            memInteractiveRow(id: "free", label: L10n.memPureFree, value: ByteFmt.memoryAligned(snap.memPureFreeBytes), color: PulseTheme.emerald)
+                            memInteractiveRow(id: "swap", label: L10n.memSwapSSD, value: snap.swapSummaryText, color: snap.swapUsedBytes > 0 ? PulseTheme.orange : PulseTheme.emerald)
                         }
                     }
 
@@ -543,10 +543,10 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
                         HStack(spacing: 7) {
-                            Label("Tráfico de Red en Tiempo Real", systemImage: "antenna.radiowaves.left.and.right")
+                            Label(L10n.netTitle, systemImage: "antenna.radiowaves.left.and.right")
                                 .font(.system(size: 13.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
-                            Text("Abrir pestaña →")
+                            Text(L10n.openTabHint)
                                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
@@ -574,13 +574,13 @@ struct DashboardView: View {
 
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("BAJADA ACTUAL")
+                            Text(L10n.netDownNow)
                                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(PulseTheme.cyan.opacity(0.8))
                             Text("↓ " + ByteFmt.speed(snap.netDownBytesPerSec))
                                 .font(.system(size: 19, weight: .bold, design: .monospaced))
                                 .foregroundStyle(PulseTheme.cyan)
-                            Text("Pico: \(ByteFmt.speed(snap.netPeakDownBytesPerSec)) • Sesión: \(ByteFmt.memory(snap.netTotalDownBytes))")
+                            Text("\(L10n.netPeak): \(ByteFmt.speed(snap.netPeakDownBytesPerSec)) • \(L10n.netSession): \(ByteFmt.memory(snap.netTotalDownBytes))")
                                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.white.opacity(0.5))
                         }
@@ -605,13 +605,13 @@ struct DashboardView: View {
                         Spacer()
 
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text("SUBIDA ACTUAL")
+                            Text(L10n.netUpNow)
                                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(PulseTheme.orange.opacity(0.8))
                             Text("↑ " + ByteFmt.speed(snap.netUpBytesPerSec))
                                 .font(.system(size: 19, weight: .bold, design: .monospaced))
                                 .foregroundStyle(PulseTheme.orange)
-                            Text("Pico: \(ByteFmt.speed(snap.netPeakUpBytesPerSec)) • Sesión: \(ByteFmt.memory(snap.netTotalUpBytes))")
+                            Text("\(L10n.netPeak): \(ByteFmt.speed(snap.netPeakUpBytesPerSec)) • \(L10n.netSession): \(ByteFmt.memory(snap.netTotalUpBytes))")
                                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.white.opacity(0.5))
                         }
@@ -675,10 +675,10 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
                         HStack(spacing: 7) {
-                            Label("Almacenamiento & Disco I/O", systemImage: "internaldrive.fill")
+                            Label(L10n.diskTitle, systemImage: "internaldrive.fill")
                                 .font(.system(size: 13.5, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
-                            Text("Abrir pestaña →")
+                            Text(L10n.openTabHint)
                                 .font(.system(size: 9.5, weight: .bold, design: .rounded))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
@@ -698,10 +698,10 @@ struct DashboardView: View {
                     }
 
                     HStack {
-                        Text("Lectura: \(ByteFmt.speed(snap.diskReadBytesPerSec))")
+                        Text("\(L10n.diskRead): \(ByteFmt.speed(snap.diskReadBytesPerSec))")
                             .foregroundStyle(PulseTheme.emerald)
                         Spacer()
-                        Text("Escritura: \(ByteFmt.speed(snap.diskWriteBytesPerSec))")
+                        Text("\(L10n.diskWrite): \(ByteFmt.speed(snap.diskWriteBytesPerSec))")
                             .foregroundStyle(PulseTheme.magenta)
                     }
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -733,7 +733,7 @@ struct DashboardView: View {
         GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
-                        Label("Monitor de Procesos en Tiempo Real", systemImage: "list.bullet.rectangle.portrait.fill")
+                        Label(L10n.procTitle, systemImage: "list.bullet.rectangle.portrait.fill")
                             .font(.system(size: 13.5, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
 
@@ -749,7 +749,7 @@ struct DashboardView: View {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 10))
                                 .foregroundStyle(.white.opacity(0.45))
-                            TextField("Filtrar proceso...", text: $vm.searchText)
+                            TextField(L10n.procFilter, text: $vm.searchText)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 11, design: .rounded))
                                 .frame(width: 120)
@@ -759,10 +759,10 @@ struct DashboardView: View {
                         .background(Capsule().fill(Color.white.opacity(0.07)))
 
                         HStack(spacing: 4) {
-                            sortPill(vm.detectBrowserTabs ? "🌐 Pestañas: ON" : "🌐 Ver Pestañas", active: vm.detectBrowserTabs) {
+                            sortPill(vm.detectBrowserTabs ? L10n.procTabsOn : L10n.procTabsOff, active: vm.detectBrowserTabs) {
                                 vm.toggleBrowserTabDetection()
                             }
-                            sortPill(vm.groupProcessesByOrigin ? "Agrupado" : "Individual", active: vm.groupProcessesByOrigin) {
+                            sortPill(vm.groupProcessesByOrigin ? L10n.procGrouped : L10n.procIndividual, active: vm.groupProcessesByOrigin) {
                                 vm.groupProcessesByOrigin.toggle()
                             }
                             sortPill("Top CPU", active: vm.dashboardSortByCPU) { vm.dashboardSortByCPU = true }

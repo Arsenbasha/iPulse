@@ -205,7 +205,7 @@ struct DiskDetailView: View {
                                 } label: {
                                     HStack(spacing: 4) {
                                         Image(systemName: "folder.fill")
-                                        Text("Abrir en Finder")
+                                        Text(L10n.diskOpenFinder)
                                     }
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .padding(.horizontal, 9)
@@ -221,7 +221,7 @@ struct DiskDetailView: View {
                                     } label: {
                                         HStack(spacing: 4) {
                                             Image(systemName: "eject.fill")
-                                            Text("Expulsar")
+                                            Text(L10n.diskEject)
                                         }
                                         .font(.system(size: 10, weight: .bold, design: .rounded))
                                         .padding(.horizontal, 9)
@@ -237,7 +237,7 @@ struct DiskDetailView: View {
                                 } label: {
                                     HStack(spacing: 4) {
                                         Image(systemName: "square.split.2x1.fill")
-                                        Text("Particiones")
+                                        Text(L10n.diskPartitions)
                                     }
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .padding(.horizontal, 9)
@@ -253,7 +253,7 @@ struct DiskDetailView: View {
                                     } label: {
                                         HStack(spacing: 4) {
                                             Image(systemName: "wrench.and.screwdriver.fill")
-                                            Text("Formatear")
+                                            Text(L10n.diskFormat)
                                         }
                                         .font(.system(size: 10, weight: .bold, design: .rounded))
                                         .padding(.horizontal, 9)

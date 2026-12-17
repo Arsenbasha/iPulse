@@ -22,6 +22,7 @@ swiftc -O -whole-module-optimization \
     -parse-as-library \
     -import-objc-header "$PROJECT_DIR/Sources/Bridge.h" \
     "$PROJECT_DIR/Sources/TelemetryEngine.swift" \
+    "$PROJECT_DIR/Sources/Localization.swift" \
     "$PROJECT_DIR/Sources/BrowserTabScanner.swift" \
     "$PROJECT_DIR/Sources/SpeedTestEngine.swift" \
     "$PROJECT_DIR/Sources/ThemeManager.swift" \
@@ -67,9 +68,17 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.12.0</string>
+    <string>1.13.0</string>
     <key>CFBundleVersion</key>
-    <string>13</string>
+    <string>14</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>es</string>
+        <string>en</string>
+        <string>fr</string>
+        <string>zh-Hans</string>
+        <string>ru</string>
+    </array>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSAppleEventsUsageDescription</key>

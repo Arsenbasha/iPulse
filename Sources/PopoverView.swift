@@ -357,6 +357,19 @@ struct PopoverView: View {
     private var footerControls: some View {
         HStack(spacing: 8) {
             Menu {
+                Section(L10n.lblLanguage) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Button {
+                            vm.setLanguage(lang)
+                        } label: {
+                            if vm.appLanguage == lang {
+                                Label(lang.displayName, systemImage: "checkmark")
+                            } else {
+                                Text(lang.displayName)
+                            }
+                        }
+                    }
+                }
                 Section("Paleta de Color Pro") {
                     ForEach(ThemePresetID.allCases.filter { $0 != .custom }) { preset in
                         Button {
@@ -413,7 +426,7 @@ struct PopoverView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "power")
-                    Text("Salir")
+                    Text(L10n.btnQuit)
                 }
                 .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                 .foregroundStyle(PulseTheme.coral.opacity(0.9))

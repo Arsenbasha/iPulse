@@ -203,16 +203,19 @@ struct StudioCustomizerCard: View, Equatable {
     let vm: AppViewModel
     private let settingsSnapshot: ProVisualSettings
     private let widgetsOpacitySnapshot: Double
+    private let languageSnapshot: AppLanguage
 
     init(vm: AppViewModel) {
         self.vm = vm
         self.settingsSnapshot = vm.visualSettings
         self.widgetsOpacitySnapshot = vm.widgetsOpacity
+        self.languageSnapshot = vm.appLanguage
     }
 
     static func == (lhs: StudioCustomizerCard, rhs: StudioCustomizerCard) -> Bool {
         lhs.settingsSnapshot == rhs.settingsSnapshot &&
-        abs(lhs.widgetsOpacitySnapshot - rhs.widgetsOpacitySnapshot) < 0.005
+        abs(lhs.widgetsOpacitySnapshot - rhs.widgetsOpacitySnapshot) < 0.005 &&
+        lhs.languageSnapshot == rhs.languageSnapshot
     }
 
     var body: some View {
@@ -250,6 +253,31 @@ struct StudioCustomizerCard: View, Equatable {
                             .foregroundStyle(.white.opacity(0.5))
                     }
                     .buttonStyle(.plain)
+                }
+
+                // 0. Language Selector Row (5 Languages + Auto)
+                HStack(spacing: 8) {
+                    Label(L10n.lblLanguage.uppercased(), systemImage: "globe")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.55))
+
+                    HStack(spacing: 4) {
+                        ForEach(AppLanguage.allCases) { lang in
+                            let active = (languageSnapshot == lang)
+                            Button {
+                                vm.setLanguage(lang)
+                            } label: {
+                                Text(lang == .auto ? lang.shortCode : "\(lang.shortCode) • \(lang.displayName)")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(active ? PulseTheme.cyan.opacity(0.28) : Color.white.opacity(0.06)))
+                                    .foregroundStyle(active ? PulseTheme.cyan : .white.opacity(0.65))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    Spacer()
                 }
 
                 // 1. Preset Swatch Strip
