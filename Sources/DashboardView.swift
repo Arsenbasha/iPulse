@@ -32,10 +32,14 @@ struct DashboardView: View {
                     if vm.showStudioPanel {
                         StudioCustomizerCard(vm: vm).equatable()
                     }
-                    WidgetGalleryCard(vm: vm, compact: false).equatable()
-                    heroRow
-                    middleRow
-                    bottomRow
+                    if vm.selectedTab == .cpu {
+                        CPUDetailView(vm: vm, feed: feed)
+                    } else {
+                        WidgetGalleryCard(vm: vm, compact: false).equatable()
+                        heroRow
+                        middleRow
+                        bottomRow
+                    }
                 }
                 .padding(18)
             }
@@ -87,6 +91,32 @@ struct DashboardView: View {
                 }
 
                 Spacer()
+
+                // Navigation Tabs (Vista General / CPU & Núcleos)
+                HStack(spacing: 4) {
+                    ForEach(DashboardTab.allCases) { tab in
+                        let active = (vm.selectedTab == tab)
+                        Button {
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                vm.selectedTab = tab
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 10.5, weight: .bold))
+                                Text(tab.rawValue)
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(active ? PulseTheme.blue : Color.clear))
+                            .foregroundStyle(active ? .white : .white.opacity(0.65))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(3)
+                .background(Capsule().fill(Color.white.opacity(0.07)))
 
                 // Thermal & Power Pill
                 HStack(spacing: 10) {
@@ -169,15 +199,23 @@ struct DashboardView: View {
 
     private var heroRow: some View {
         HStack(alignment: .top, spacing: 14) {
-            // CPU Card (62% width)
+            // CPU Card (62% width — Click opens dedicated CPU & Cores tab, hover each core for Temp & Force)
             GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label("Procesador & Núcleos en Tiempo Real", systemImage: "cpu.fill")
-                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                            Text(String(format: "Usuario %.1f%%  •  Sistema %.1f%%  •  Libre %.1f%%", snap.cpuUser, snap.cpuSystem, snap.cpuIdle))
+                            HStack(spacing: 7) {
+                                Label("Procesador & Núcleos en Tiempo Real", systemImage: "cpu.fill")
+                                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text("Abrir pestaña →")
+                                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
+                                    .foregroundStyle(PulseTheme.cyan)
+                            }
+                            Text(String(format: "Usuario %.1f%%  •  Sistema %.1f%%  •  Libre %.1f%%  •  Die %.1f°C", snap.cpuUser, snap.cpuSystem, snap.cpuIdle, snap.cpuDieTempCelsius))
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                                 .foregroundStyle(.white.opacity(0.58))
                         }
@@ -193,6 +231,12 @@ struct DashboardView: View {
                                 )
                             )
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .cpu
+                        }
+                    }
 
                     LiveAreaChart(
                         primary: snap.cpuHistory,
@@ -200,34 +244,18 @@ struct DashboardView: View {
                         fixedMax: 100.0
                     )
                     .frame(height: 92)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            vm.selectedTab = .cpu
+                        }
+                    }
 
-                    // Per-core cards grid
+                    // Per-core cards grid with live Hover Popover (Temperature + Processing Force)
                     let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: min(5, max(2, snap.cores.count)))
                     LazyVGrid(columns: cols, spacing: 8) {
                         ForEach(snap.cores) { core in
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Text(core.label)
-                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(core.isPerformance ? PulseTheme.cyan : PulseTheme.emerald)
-                                    Spacer()
-                                    Text(String(format: "%.0f%%", core.usage))
-                                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(.white.opacity(0.9))
-                                }
-                                NeonBar(
-                                    percent: core.usage,
-                                    colors: core.isPerformance
-                                        ? [PulseTheme.blue, PulseTheme.cyan]
-                                        : [PulseTheme.emerald.opacity(0.75), PulseTheme.emerald],
-                                    height: 5
-                                )
-                            }
-                            .padding(8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(Color.white.opacity(0.04))
-                            )
+                            coreTileItem(core: core)
                         }
                     }
                 }
@@ -632,6 +660,120 @@ struct DashboardView: View {
     }
 
     // MARK: - Helpers
+
+    private func coreTileItem(core: CoreMetric) -> some View {
+        let isHovered = (vm.hoveredCoreID == core.id)
+        let accent = core.isPerformance ? PulseTheme.cyan : PulseTheme.emerald
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(core.label)
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(accent)
+                Spacer()
+                Text(String(format: "%.0f%%", core.usage))
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+            NeonBar(
+                percent: core.usage,
+                colors: core.isPerformance
+                    ? [PulseTheme.blue, PulseTheme.cyan]
+                    : [PulseTheme.emerald.opacity(0.75), PulseTheme.emerald],
+                height: 5
+            )
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isHovered ? accent.opacity(0.14) : Color.white.opacity(0.04))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(isHovered ? accent.opacity(0.7) : Color.clear, lineWidth: 1)
+                )
+        )
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            vm.hoveredCoreID = hovering ? core.id : (vm.hoveredCoreID == core.id ? nil : vm.hoveredCoreID)
+        }
+        .onTapGesture {
+            withAnimation(.easeOut(duration: 0.16)) {
+                vm.selectedTab = .cpu
+            }
+        }
+        .popover(isPresented: Binding(
+            get: { vm.hoveredCoreID == core.id },
+            set: { _ in }
+        ), arrowEdge: .top) {
+            coreHoverInspector(core: core)
+        }
+    }
+
+    private func coreHoverInspector(core: CoreMetric) -> some View {
+        let accent = core.isPerformance ? PulseTheme.cyan : PulseTheme.emerald
+        let tColor: Color = core.tempCelsius >= 82 ? PulseTheme.coral : (core.tempCelsius >= 65 ? PulseTheme.amber : PulseTheme.emerald)
+        let forceRatio = core.maxFreqGHz > 0 ? min(100.0, (core.freqGHz / core.maxFreqGHz) * 100.0) : core.usage
+
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Circle().fill(accent).frame(width: 8, height: 8)
+                Text("\(core.label) — \(core.isPerformance ? "Núcleo Performance" : "Núcleo Eficiencia")")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(String(format: "%.1f%%", core.usage))
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(accent)
+            }
+
+            Divider().overlay(Color.white.opacity(0.1))
+
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("TEMPERATURA")
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.5))
+                    HStack(spacing: 4) {
+                        Image(systemName: "thermometer.medium")
+                            .foregroundStyle(tColor)
+                        Text(String(format: "%.1f °C", core.tempCelsius))
+                            .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(tColor)
+                    }
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("FUERZA DE PROCESO")
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.5))
+                    Text(String(format: "%.2f / %.2f GHz", core.freqGHz, core.maxFreqGHz))
+                        .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(accent)
+                }
+            }
+
+            NeonBar(percent: forceRatio, colors: [accent.opacity(0.75), accent], height: 5)
+
+            HStack {
+                Text(String(format: "Usuario: %.1f%%", core.userPct))
+                Spacer()
+                Text(String(format: "Sistema: %.1f%%", core.sysPct))
+                Spacer()
+                Text(String(format: "Libre: %.1f%%", max(0, 100 - core.usage)))
+            }
+            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(.white.opacity(0.7))
+
+            Text("Clic para abrir pestaña CPU & Núcleos completa")
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(accent.opacity(0.85))
+        }
+        .padding(12)
+        .frame(width: 268)
+        .background(PulseTheme.cardBg)
+        .preferredColorScheme(.dark)
+    }
 
     private func badgePill(text: String, color: Color) -> some View {
         Text(text)

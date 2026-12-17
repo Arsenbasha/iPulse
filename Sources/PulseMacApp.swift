@@ -8,6 +8,21 @@ final class TelemetryFeed: ObservableObject {
     @Published var snapshot: SystemSnapshot = SystemSnapshot()
 }
 
+// MARK: - Dashboard Tabs
+
+enum DashboardTab: String, CaseIterable, Identifiable {
+    case overview = "Vista General"
+    case cpu = "CPU & Núcleos"
+
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .overview: return "rectangle.3.group.fill"
+        case .cpu: return "cpu.fill"
+        }
+    }
+}
+
 // MARK: - Shared ViewModel
 
 @MainActor
@@ -16,6 +31,9 @@ final class AppViewModel: ObservableObject {
     let popoverFeed = TelemetryFeed()
     let widgetFeed = TelemetryFeed()
 
+    @Published var selectedTab: DashboardTab = .overview
+    @Published var hoveredCoreID: Int? = nil
+    @Published var cpuFilterText: String = ""
     @Published var menuBarStyle: MenuBarDisplayStyle = .full
     @Published var refreshInterval: Double = 1.0
     @Published var alwaysOnTop: Bool = false

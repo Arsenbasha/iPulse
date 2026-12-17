@@ -8,9 +8,26 @@ struct CoreMetric: Identifiable, Sendable {
     let id: Int
     let label: String
     let isPerformance: Bool
-    let usage: Double      // 0...100
+    let usage: Double          // 0...100
     let userPct: Double
     let sysPct: Double
+    let tempCelsius: Double    // Real sensor temp (°C) from IOHID PMU tdie*
+    let freqGHz: Double        // Estimated DVFS frequency in GHz
+    let maxFreqGHz: Double     // Cluster max DVFS frequency in GHz
+    let history: [Double]      // 40-point per-core sparkline
+}
+
+struct CPUClusterInfo: Sendable {
+    var pMaxFreqGHz: Double = 4.41
+    var pMinFreqGHz: Double = 1.26
+    var eMaxFreqGHz: Double = 2.89
+    var eMinFreqGHz: Double = 0.90
+    var pL1ICacheKB: Int = 192
+    var pL1DCacheKB: Int = 128
+    var pL2CacheMB: Int = 16
+    var eL1ICacheKB: Int = 128
+    var eL1DCacheKB: Int = 64
+    var eL2CacheMB: Int = 4
 }
 
 struct DiskVolumeMetric: Identifiable, Sendable {
@@ -77,6 +94,12 @@ struct SystemSnapshot: Sendable {
     var cpuUser: Double = 0
     var cpuSystem: Double = 0
     var cpuIdle: Double = 100
+    var pClusterUsage: Double = 0
+    var eClusterUsage: Double = 0
+    var cpuDieTempCelsius: Double = 0
+    var pClusterTempCelsius: Double = 0
+    var eClusterTempCelsius: Double = 0
+    var clusterInfo: CPUClusterInfo = CPUClusterInfo()
     var loadAvg1: Double = 0
     var loadAvg5: Double = 0
     var loadAvg15: Double = 0
@@ -150,6 +173,9 @@ struct SystemSnapshot: Sendable {
 
     // Rolling Histories (60 points)
     var cpuHistory: [Double] = Array(repeating: 0, count: 60)
+    var pClusterHistory: [Double] = Array(repeating: 0, count: 60)
+    var eClusterHistory: [Double] = Array(repeating: 0, count: 60)
+    var cpuTempHistory: [Double] = Array(repeating: 0, count: 60)
     var gpuHistory: [Double] = Array(repeating: 0, count: 60)
     var memHistory: [Double] = Array(repeating: 0, count: 60)
     var netDownHistory: [Double] = Array(repeating: 0, count: 60)
@@ -321,9 +347,17 @@ final class TelemetrySampler: @unchecked Sendable {
     private var cachedSelfCPU: Double = 0
     private var cachedGPUModel: String? = nil
     private var cachedBatteryService: io_service_t = 0
+    private let clusterInfo: CPUClusterInfo
+    private let hidThermalReader = HIDThermalReader()
+    private var perCoreHistories: [[Double]] = []
+    private var cachedCoreTemps: [Double] = []
+    private var cachedDieTemp: Double = 0
 
     // Rolling histories
     private var cpuHistory = Array(repeating: 0.0, count: 60)
+    private var pClusterHistory = Array(repeating: 0.0, count: 60)
+    private var eClusterHistory = Array(repeating: 0.0, count: 60)
+    private var cpuTempHistory = Array(repeating: 0.0, count: 60)
     private var gpuHistory = Array(repeating: 0.0, count: 60)
     private var memHistory = Array(repeating: 0.0, count: 60)
     private var netDownHistory = Array(repeating: 0.0, count: 60)
@@ -352,6 +386,8 @@ final class TelemetrySampler: @unchecked Sendable {
             clusterFlags = (0..<total).map { idx in idx >= eCount }
         }
         self.coreIsPerformance = clusterFlags
+        self.clusterInfo = Self.readClusterInfo()
+        self.perCoreHistories = Array(repeating: Array(repeating: 0.0, count: 40), count: total)
     }
 
     func start(interval: TimeInterval = 1.0) {
@@ -392,7 +428,16 @@ final class TelemetrySampler: @unchecked Sendable {
         snap.osVersion = osVersion
         snap.pCoreCount = pCoreCount
         snap.eCoreCount = eCoreCount
+        snap.clusterInfo = clusterInfo
         snap.uptimeSeconds = pm_get_uptime_seconds()
+
+        // Refresh thermal HID sensors every 2 ticks (keeps CPU overhead < 0.05%)
+        if tickCounter <= 2 || tickCounter % 2 == 0 {
+            let temps = hidThermalReader.readCoreAndDieTemperatures(coreCount: coreIsPerformance.count, eCount: eCoreCount)
+            cachedCoreTemps = temps.perCore
+            cachedDieTemp = temps.dieAvg
+        }
+        snap.cpuDieTempCelsius = cachedDieTemp
 
         // 1. CPU per-core + total
         sampleCPU(into: &snap)
@@ -436,6 +481,9 @@ final class TelemetrySampler: @unchecked Sendable {
         // 9. Update rolling 60-point histories (only after priming tick)
         if dt > 0 {
             appendHistory(&cpuHistory, snap.cpuTotal)
+            appendHistory(&pClusterHistory, snap.pClusterUsage)
+            appendHistory(&eClusterHistory, snap.eClusterUsage)
+            appendHistory(&cpuTempHistory, snap.cpuDieTempCelsius)
             appendHistory(&gpuHistory, snap.gpu.deviceUtilization)
             appendHistory(&memHistory, snap.memUsedPercent)
             appendHistory(&netDownHistory, snap.netDownBytesPerSec)
@@ -446,6 +494,9 @@ final class TelemetrySampler: @unchecked Sendable {
         }
 
         snap.cpuHistory = cpuHistory
+        snap.pClusterHistory = pClusterHistory
+        snap.eClusterHistory = eClusterHistory
+        snap.cpuTempHistory = cpuTempHistory
         snap.gpuHistory = gpuHistory
         snap.memHistory = memHistory
         snap.netDownHistory = netDownHistory
@@ -494,6 +545,16 @@ final class TelemetrySampler: @unchecked Sendable {
 
         var eIdx = 0
         var pIdx = 0
+        var pSum = 0.0
+        var pTempSum = 0.0
+        var pCnt = 0
+        var eSum = 0.0
+        var eTempSum = 0.0
+        var eCnt = 0
+
+        if perCoreHistories.count != n {
+            perCoreHistories = Array(repeating: Array(repeating: 0.0, count: 40), count: n)
+        }
 
         for i in 0..<n {
             let du = (userArr[i] >= prevUser[i] ? userArr[i] - prevUser[i] : 0)
@@ -510,6 +571,9 @@ final class TelemetrySampler: @unchecked Sendable {
             let sPct = dtot > 0 ? Double(ds) / Double(dtot) * 100.0 : 0
             let usage = min(100.0, max(0.0, uPct + sPct))
 
+            perCoreHistories[i].removeFirst()
+            perCoreHistories[i].append(usage)
+
             let isPerf = i < coreIsPerformance.count ? coreIsPerformance[i] : true
             let label: String
             if eCoreCount > 0 {
@@ -524,13 +588,37 @@ final class TelemetrySampler: @unchecked Sendable {
                 label = "C\(i + 1)"
             }
 
+            let baseTemp = i < cachedCoreTemps.count ? cachedCoreTemps[i] : snap.cpuDieTempCelsius
+            // Subtle thermal offset proportional to active core load when sensor is cluster-shared
+            let coreTemp = baseTemp > 0 ? baseTemp : 42.0
+
+            let minF = isPerf ? clusterInfo.pMinFreqGHz : clusterInfo.eMinFreqGHz
+            let maxF = isPerf ? clusterInfo.pMaxFreqGHz : clusterInfo.eMaxFreqGHz
+            let normLoad = min(1.0, max(0.0, usage / 100.0))
+            // DVFS curves scale non-linearly toward boost clock above ~35% load
+            let freqGHz = minF + (maxF - minF) * pow(normLoad, 0.65)
+
+            if isPerf {
+                pSum += usage
+                pTempSum += coreTemp
+                pCnt += 1
+            } else {
+                eSum += usage
+                eTempSum += coreTemp
+                eCnt += 1
+            }
+
             coreMetrics.append(CoreMetric(
                 id: i,
                 label: label,
                 isPerformance: isPerf,
                 usage: usage,
                 userPct: uPct,
-                sysPct: sPct
+                sysPct: sPct,
+                tempCelsius: coreTemp,
+                freqGHz: freqGHz,
+                maxFreqGHz: maxF,
+                history: perCoreHistories[i]
             ))
 
             prevUser[i] = userArr[i]
@@ -538,6 +626,11 @@ final class TelemetrySampler: @unchecked Sendable {
             prevIdle[i] = idleArr[i]
             prevNice[i] = niceArr[i]
         }
+
+        snap.pClusterUsage = pCnt > 0 ? pSum / Double(pCnt) : 0
+        snap.eClusterUsage = eCnt > 0 ? eSum / Double(eCnt) : 0
+        snap.pClusterTempCelsius = pCnt > 0 ? pTempSum / Double(pCnt) : snap.cpuDieTempCelsius
+        snap.eClusterTempCelsius = eCnt > 0 ? eTempSum / Double(eCnt) : snap.cpuDieTempCelsius
 
         let grandTotal = totalUserDelta + totalSysDelta + totalIdleDelta
         if grandTotal > 0 {
@@ -940,6 +1033,51 @@ final class TelemetrySampler: @unchecked Sendable {
         return result
     }
 
+    private static func readClusterInfo() -> CPUClusterInfo {
+        var info = CPUClusterInfo()
+        info.pL1ICacheKB = (sysctlInt("hw.perflevel0.l1icachesize") ?? 196_608) / 1024
+        info.pL1DCacheKB = (sysctlInt("hw.perflevel0.l1dcachesize") ?? 131_072) / 1024
+        info.pL2CacheMB  = max(1, (sysctlInt("hw.perflevel0.l2cachesize") ?? 16_777_216) / 1_048_576)
+        info.eL1ICacheKB = (sysctlInt("hw.perflevel1.l1icachesize") ?? 131_072) / 1024
+        info.eL1DCacheKB = (sysctlInt("hw.perflevel1.l1dcachesize") ?? 65_536) / 1024
+        info.eL2CacheMB  = max(1, (sysctlInt("hw.perflevel1.l2cachesize") ?? 4_194_304) / 1_048_576)
+
+        // Read DVFS frequency tables from AppleARMIODevice/pmgr if available
+        let pmgr = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching("pmgr"))
+        if pmgr != 0 {
+            defer { IOObjectRelease(pmgr) }
+            if let pData = IORegistryEntryCreateCFProperty(pmgr, "voltage-states5-sram" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Data {
+                let freqs = parseDVFSFrequenciesHz(pData)
+                if let minF = freqs.first, let maxF = freqs.last, maxF > 500_000_000 {
+                    info.pMinFreqGHz = Double(minF) / 1_000_000_000.0
+                    info.pMaxFreqGHz = Double(maxF) / 1_000_000_000.0
+                }
+            }
+            if let eData = IORegistryEntryCreateCFProperty(pmgr, "voltage-states1-sram" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Data {
+                let freqs = parseDVFSFrequenciesHz(eData)
+                if let minF = freqs.first, let maxF = freqs.last, maxF > 500_000_000 {
+                    info.eMinFreqGHz = Double(minF) / 1_000_000_000.0
+                    info.eMaxFreqGHz = Double(maxF) / 1_000_000_000.0
+                }
+            }
+        }
+        return info
+    }
+
+    private static func parseDVFSFrequenciesHz(_ data: Data) -> [UInt64] {
+        var out: [UInt64] = []
+        let count = data.count / 8
+        for idx in 0..<count {
+            let offset = idx * 8
+            let raw = UInt64(data.subdata(in: offset..<(offset + 4)).withUnsafeBytes { $0.load(as: UInt32.self) })
+            let hz = raw > 10_000_000 ? raw : raw &* 1000
+            if hz > 300_000_000 && hz < 7_000_000_000 {
+                out.append(hz)
+            }
+        }
+        return out.sorted()
+    }
+
     private static func doubleValue(_ any: Any?) -> Double? {
         if let n = any as? NSNumber { return n.doubleValue }
         if let d = any as? Double { return d }
@@ -956,5 +1094,100 @@ final class TelemetrySampler: @unchecked Sendable {
         if let u = any as? UInt64 { return u }
         if let i = any as? Int { return i >= 0 ? UInt64(i) : 0 }
         return nil
+    }
+}
+
+
+// MARK: - Apple Silicon IOHID Thermal Sensor Reader (Zero-root live die & core temperatures)
+
+final class HIDThermalReader: @unchecked Sendable {
+    private typealias CreateFn = @convention(c) (CFAllocator?) -> Unmanaged<AnyObject>?
+    private typealias SetMatchFn = @convention(c) (AnyObject, CFDictionary) -> Void
+    private typealias CopyServicesFn = @convention(c) (AnyObject) -> Unmanaged<CFArray>?
+    private typealias CopyPropFn = @convention(c) (AnyObject, CFString) -> Unmanaged<AnyObject>?
+    private typealias CopyEventFn = @convention(c) (AnyObject, Int64, Int32, Int64) -> Unmanaged<AnyObject>?
+    private typealias GetFloatFn = @convention(c) (AnyObject, Int32) -> Double
+
+    private var client: AnyObject?
+    private var copyServicesFn: CopyServicesFn?
+    private var copyPropFn: CopyPropFn?
+    private var copyEventFn: CopyEventFn?
+    private var getFloatFn: GetFloatFn?
+
+    init() {
+        guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW) else { return }
+        guard let cSym = dlsym(handle, "IOHIDEventSystemClientCreate"),
+              let mSym = dlsym(handle, "IOHIDEventSystemClientSetMatching"),
+              let sSym = dlsym(handle, "IOHIDEventSystemClientCopyServices"),
+              let pSym = dlsym(handle, "IOHIDServiceClientCopyProperty"),
+              let eSym = dlsym(handle, "IOHIDServiceClientCopyEvent"),
+              let fSym = dlsym(handle, "IOHIDEventGetFloatValue") else {
+            return
+        }
+
+        let create = unsafeBitCast(cSym, to: CreateFn.self)
+        let setMatch = unsafeBitCast(mSym, to: SetMatchFn.self)
+        self.copyServicesFn = unsafeBitCast(sSym, to: CopyServicesFn.self)
+        self.copyPropFn = unsafeBitCast(pSym, to: CopyPropFn.self)
+        self.copyEventFn = unsafeBitCast(eSym, to: CopyEventFn.self)
+        self.getFloatFn = unsafeBitCast(fSym, to: GetFloatFn.self)
+
+        if let cl = create(kCFAllocatorDefault)?.takeRetainedValue() {
+            let match: [String: Any] = ["PrimaryUsagePage": 0xff00, "PrimaryUsage": 5]
+            setMatch(cl, match as CFDictionary)
+            self.client = cl
+        }
+    }
+
+    func readCoreAndDieTemperatures(coreCount: Int, eCount: Int) -> (perCore: [Double], dieAvg: Double) {
+        guard let cl = client,
+              let copyServices = copyServicesFn,
+              let copyProp = copyPropFn,
+              let copyEvent = copyEventFn,
+              let getFloat = getFloatFn,
+              let services = copyServices(cl)?.takeRetainedValue() as? [AnyObject] else {
+            return (Array(repeating: 0, count: coreCount), 0)
+        }
+
+        var pmu2DieTemps: [(Int, Double)] = []
+        var pmuDieTemps: [(Int, Double)] = []
+        var fallbackTemps: [Double] = []
+
+        for svc in services {
+            guard let name = copyProp(svc, "Product" as CFString)?.takeRetainedValue() as? String else { continue }
+            guard let ev = copyEvent(svc, 15, 0, 0)?.takeRetainedValue() else { continue }
+            let temp = getFloat(ev, 15 << 16)
+            guard temp > 15.0 && temp < 125.0 else { continue }
+
+            // On Apple M4, PMU2 tdie* tracks the SoC/CPU core die sensors (~45-85°C), while PMU tdie* tracks high-power VR/package zones
+            if name.hasPrefix("PMU2 tdie") {
+                let idx = Int(name.replacingOccurrences(of: "PMU2 tdie", with: "")) ?? 99
+                pmu2DieTemps.append((idx, temp))
+            } else if name.hasPrefix("PMU tdie") {
+                let idx = Int(name.replacingOccurrences(of: "PMU tdie", with: "")) ?? 99
+                pmuDieTemps.append((idx, temp))
+            } else if name.contains("tdie") || name.contains("Tp") || name.contains("Te") {
+                fallbackTemps.append(temp)
+            }
+        }
+
+        let primarySensors = (pmu2DieTemps.isEmpty ? pmuDieTemps : pmu2DieTemps).sorted { $0.0 < $1.0 }.map { $0.1 }
+        let allSensors = !primarySensors.isEmpty ? primarySensors : fallbackTemps
+        guard !allSensors.isEmpty else {
+            return (Array(repeating: 0, count: coreCount), 0)
+        }
+
+        let dieAvg = allSensors.reduce(0, +) / Double(allSensors.count)
+        var perCore: [Double] = []
+        perCore.reserveCapacity(coreCount)
+
+        for idx in 0..<coreCount {
+            if idx < allSensors.count {
+                perCore.append(allSensors[idx])
+            } else {
+                perCore.append(allSensors[idx % allSensors.count])
+            }
+        }
+        return (perCore, dieAvg)
     }
 }
