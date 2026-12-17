@@ -567,8 +567,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let initialSize = NSSize(width: 1100, height: 780)
         let hosting = NSHostingController(rootView: DashboardView(vm: viewModel, feed: viewModel.dashboardFeed))
         hosting.sizingOptions = []
-        hosting.preferredContentSize = initialSize
-        hosting.view.frame = NSRect(origin: .zero, size: initialSize)
+        hosting.view.autoresizingMask = [.width, .height]
 
         let win = NSWindow(
             contentRect: NSRect(origin: .zero, size: initialSize),
@@ -582,8 +581,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         win.appearance = NSAppearance(named: .darkAqua)
         win.collectionBehavior = [.moveToActiveSpace]
         win.minSize = NSSize(width: 720, height: 540)
-        win.setFrameAutosaveName("iPulseDashboardWindow")
+        win.maxSize = NSSize(width: 10000, height: 10000)
+        win.contentMinSize = NSSize(width: 720, height: 540)
+        win.contentMaxSize = NSSize(width: 10000, height: 10000)
         win.contentViewController = hosting
+        win.setFrameAutosaveName("iPulseDashboardWindow")
         if win.frame.width < 720 || win.frame.height < 540 {
             win.setContentSize(initialSize)
             win.center()

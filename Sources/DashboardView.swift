@@ -52,7 +52,7 @@ struct DashboardView: View {
                 .padding(18)
             }
         }
-        .frame(minWidth: 720, minHeight: 540)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .preferredColorScheme(.dark)
     }
 
