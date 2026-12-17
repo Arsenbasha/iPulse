@@ -48,6 +48,11 @@ final class AppViewModel: ObservableObject {
     @Published var hoveredMemorySegment: String? = nil
     @Published var hoveredNetSide: String? = nil // "down" | "up"
     @Published var hoveredVolumePath: String? = nil
+    @Published var expandedDiskTopologyPath: String? = nil
+    @Published var diskTopologyCache: [String: DiskTopologyInfo] = [:]
+    @Published var formattingVolume: DiskVolumeMetric? = nil
+    @Published var diskOperationRunning: Bool = false
+    @Published var diskOperationOutput: String? = nil
     @Published var speedTest: SpeedTestState = SpeedTestState()
     @Published var cpuFilterText: String = ""
     @Published var memFilterText: String = ""
@@ -156,6 +161,33 @@ final class AppViewModel: ObservableObject {
     func openDashboard() {
         DispatchQueue.main.async { [weak self] in
             self?.delegate?.showDashboardWindow()
+        }
+    }
+
+    func toggleDiskTopology(for vol: DiskVolumeMetric) {
+        if expandedDiskTopologyPath == vol.mountPath {
+            expandedDiskTopologyPath = nil
+            return
+        }
+        expandedDiskTopologyPath = vol.mountPath
+        DiskManagerService.inspectTopologyAsync(mountPath: vol.mountPath) { [weak self] info in
+            Task { @MainActor [weak self] in
+                if let info {
+                    self?.diskTopologyCache[vol.mountPath] = info
+                }
+            }
+        }
+    }
+
+    func openFormatAssistant(for vol: DiskVolumeMetric) {
+        diskOperationOutput = nil
+        formattingVolume = vol
+        DiskManagerService.inspectTopologyAsync(mountPath: vol.mountPath) { [weak self] info in
+            Task { @MainActor [weak self] in
+                if let info {
+                    self?.diskTopologyCache[vol.mountPath] = info
+                }
+            }
         }
     }
 

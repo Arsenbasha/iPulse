@@ -34,6 +34,7 @@ swiftc -O -whole-module-optimization \
     "$PROJECT_DIR/Sources/MemoryDetailView.swift" \
     "$PROJECT_DIR/Sources/NetworkDetailView.swift" \
     "$PROJECT_DIR/Sources/DiskDetailView.swift" \
+    "$PROJECT_DIR/Sources/DiskManagerService.swift" \
     "$PROJECT_DIR/Sources/DashboardView.swift" \
     "$PROJECT_DIR/Sources/PulseMacApp.swift" \
     -framework Cocoa \
@@ -66,9 +67,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.9.0</string>
+    <string>1.10.0</string>
     <key>CFBundleVersion</key>
-    <string>10</string>
+    <string>11</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSAppleEventsUsageDescription</key>
