@@ -121,6 +121,8 @@ struct NeonArcGauge: View {
                 Text(valueText)
                     .font(.system(size: size * 0.21, weight: .bold, design: .rounded))
                     .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.22), value: valueText)
                     .foregroundStyle(.white)
                 Text(title)
                     .font(.system(size: size * 0.105, weight: .semibold, design: .rounded))

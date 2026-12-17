@@ -90,6 +90,19 @@ struct DashboardView: View {
                                     .padding(.vertical, 2)
                                     .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
                                     .foregroundStyle(PulseTheme.cyan)
+                                HStack(spacing: 4) {
+                                    Circle()
+                                        .fill(PulseTheme.emerald)
+                                        .frame(width: 6, height: 6)
+                                        .opacity(Int(snap.timestamp.timeIntervalSince1970) % 2 == 0 ? 1.0 : 0.45)
+                                        .animation(.easeInOut(duration: 0.45), value: snap.timestamp)
+                                    Text("LIVE")
+                                        .font(.system(size: 8.5, weight: .heavy, design: .monospaced))
+                                        .foregroundStyle(PulseTheme.emerald)
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(PulseTheme.emerald.opacity(0.14)))
                             }
                             Text("\(snap.pCoreCount)P + \(snap.eCoreCount)E Cores • \(snap.osVersion)")
                                 .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -225,9 +238,26 @@ struct DashboardView: View {
     // MARK: - Row 1: CPU Multi-Core Matrix + GPU & Power Telemetry
 
     private var heroRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            // CPU Card (Equal height with GPU Card)
-            GlassCard(padding: 16) {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                cpuOverviewCard
+                    .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                gpuOverviewCard
+                    .frame(width: 350)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 14) {
+                cpuOverviewCard
+                gpuOverviewCard
+            }
+        }
+    }
+
+    private var cpuOverviewCard: some View {
+        // CPU Card (Equal height with GPU Card)
+        GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -289,10 +319,11 @@ struct DashboardView: View {
                     Spacer(minLength: 0)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
 
-            // GPU & Power Card (Equal height, Click opens GPU & Energy tab, Hover for live Popover)
-            GlassCard(padding: 16) {
+    private var gpuOverviewCard: some View {
+        // GPU & Power Card (Equal height, Click opens GPU & Energy tab, Hover for live Popover)
+        GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -415,18 +446,30 @@ struct DashboardView: View {
                     }
                 }
             }
-            .frame(width: 360)
-            .frame(maxHeight: .infinity, alignment: .top)
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: - Row 2: Memory Architecture + Live Network Traffic
+    // MARK: - Row 2: Responsive Memory Architecture + Live Network Traffic
 
     private var middleRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            // Memory Card (Exact 100%-sum breakdown: Apps + Wired + Compressed + Purgable Cache + Pure Free == Total RAM)
-            GlassCard(padding: 16) {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                memoryOverviewCard
+                    .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                networkOverviewCard
+                    .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 14) {
+                memoryOverviewCard
+                networkOverviewCard
+            }
+        }
+    }
+
+    private var memoryOverviewCard: some View {
+        // Memory Card (Exact 100%-sum breakdown: Apps + Wired + Compressed + Purgable Cache + Pure Free == Total RAM)
+        GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     let (pLabel, pColor) = PulseTheme.pressureInfo(snap.memPressureLevel, usedPct: snap.memUsedPercent, swapUsedBytes: snap.swapUsedBytes)
                     HStack {
@@ -492,10 +535,11 @@ struct DashboardView: View {
                     )
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
 
-            // Network Card (Click opens Network tab, hover Down/Up for live Popover)
-            GlassCard(padding: 16) {
+    private var networkOverviewCard: some View {
+        // Network Card (Click opens Network tab, hover Down/Up for live Popover)
+        GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
                         HStack(spacing: 7) {
@@ -603,17 +647,31 @@ struct DashboardView: View {
                     Spacer(minLength: 0)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: - Row 3: Disk Storage & Live I/O + Interactive Process Manager
+    // MARK: - Row 3: Responsive Disk Storage & Live I/O + Interactive Process Manager
 
     private var bottomRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            // Disk Storage & I/O Card
-            GlassCard(padding: 16) {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 14) {
+                diskOverviewCard
+                    .frame(width: 350)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                processesOverviewCard
+                    .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: 14) {
+                diskOverviewCard
+                processesOverviewCard
+            }
+        }
+    }
+
+    private var diskOverviewCard: some View {
+        // Disk Storage & I/O Card
+        GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 11) {
                     HStack {
                         HStack(spacing: 7) {
@@ -665,12 +723,14 @@ struct DashboardView: View {
                             volumeTileItem(vol: vol)
                         }
                     }
+                    Spacer(minLength: 0)
                 }
             }
-            .frame(width: 350)
+    }
 
-            // Live Process Monitor Table
-            GlassCard(padding: 16) {
+    private var processesOverviewCard: some View {
+        // Live Process Monitor Table
+        GlassCard(padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
                         Label("Monitor de Procesos en Tiempo Real", systemImage: "list.bullet.rectangle.portrait.fill")
@@ -805,10 +865,9 @@ struct DashboardView: View {
                             }
                         }
                     }
+                    Spacer(minLength: 0)
                 }
             }
-            .frame(maxWidth: .infinity)
-        }
     }
 
     // MARK: - Helpers

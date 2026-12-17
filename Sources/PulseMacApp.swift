@@ -394,7 +394,7 @@ final class AppViewModel: ObservableObject {
 // MARK: - AppDelegate (Menu Bar + Popover + Dashboard + Desktop Widgets)
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let viewModel = AppViewModel()
     let widgetManager = WidgetWindowManager()
     private var statusItem: NSStatusItem!
@@ -554,7 +554,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if win.isMiniaturized {
                 win.deminiaturize(nil)
             }
-            if win.frame.width < 700 || win.frame.height < 500 {
+            if win.frame.width < 860 || win.frame.height < 620 {
                 win.setContentSize(NSSize(width: 1100, height: 780))
                 win.center()
             }
@@ -580,21 +580,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         win.backgroundColor = viewModel.visualSettings.activePalette.canvasBg.nsColor
         win.appearance = NSAppearance(named: .darkAqua)
         win.collectionBehavior = [.moveToActiveSpace]
-        win.minSize = NSSize(width: 720, height: 540)
-        win.maxSize = NSSize(width: 10000, height: 10000)
-        win.contentMinSize = NSSize(width: 720, height: 540)
-        win.contentMaxSize = NSSize(width: 10000, height: 10000)
+        win.delegate = self
         win.contentViewController = hosting
         win.setFrameAutosaveName("iPulseDashboardWindow")
-        if win.frame.width < 720 || win.frame.height < 540 {
+        win.minSize = NSSize(width: 860, height: 620)
+        win.maxSize = NSSize(width: 10000, height: 10000)
+        win.contentMinSize = NSSize(width: 860, height: 620)
+        win.contentMaxSize = NSSize(width: 10000, height: 10000)
+        if win.frame.width < 860 || win.frame.height < 620 {
             win.setContentSize(initialSize)
             win.center()
         }
         win.isReleasedWhenClosed = false
-        win.center()
         NSApp.activate(ignoringOtherApps: true)
         win.makeKeyAndOrderFront(nil)
         dashboardWindow = win
+    }
+
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        if sender === dashboardWindow {
+            return NSSize(width: max(860, frameSize.width), height: max(620, frameSize.height))
+        }
+        return frameSize
     }
 
     func setDashboardFloating(_ floating: Bool) {
