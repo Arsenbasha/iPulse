@@ -44,153 +44,172 @@ struct DashboardView: View {
                 .padding(18)
             }
         }
-        .frame(minWidth: 960, minHeight: 680)
+        .frame(minWidth: 1020, minHeight: 700)
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Top Command Bar
+    // MARK: - Top Command Bar (Clean 2-Tier Pro Header)
 
     private var topHeaderBar: some View {
-        GlassCard(padding: 12) {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [PulseTheme.cyan, PulseTheme.blue, PulseTheme.purple],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 38, height: 38)
-                    Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.white)
-                }
+        GlassCard(padding: 13) {
+            VStack(spacing: 10) {
+                // Row 1: Brand + Centered Tabs + Clean Right Controls
+                HStack(spacing: 12) {
+                    // Brand
+                    HStack(spacing: 10) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [PulseTheme.cyan, PulseTheme.blue, PulseTheme.purple],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 34, height: 34)
+                            Image(systemName: "waveform.path.ecg")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text("iPulse Command Center")
-                            .font(.system(size: 16, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                        badgePill(text: snap.chipName, color: PulseTheme.cyan)
-                        badgePill(text: "\(snap.pCoreCount)P + \(snap.eCoreCount)E Cores", color: PulseTheme.emerald)
-                        badgePill(text: snap.osVersion, color: .white.opacity(0.75))
-                        badgePill(
-                            text: String(format: "iPulse: %.2f%% Mac (%.1f%% 1-Core)", snap.selfSystemCPUPercent, snap.selfOneCoreCPUPercent),
-                            color: PulseTheme.emerald
-                        )
-                    }
-                    HStack(spacing: 14) {
-                        Label("Activo: \(ByteFmt.uptime(snap.uptimeSeconds))", systemImage: "clock")
-                        Label(String(format: "Carga: %.2f / %.2f / %.2f", snap.loadAvg1, snap.loadAvg5, snap.loadAvg15), systemImage: "chart.bar.xaxis")
-                        Label("\(snap.primaryInterface) • \(snap.primaryIP)", systemImage: "wifi")
-                    }
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.6))
-                }
-
-                Spacer()
-
-                // Navigation Tabs (Vista General / CPU & Núcleos)
-                HStack(spacing: 4) {
-                    ForEach(DashboardTab.allCases) { tab in
-                        let active = (vm.selectedTab == tab)
-                        Button {
-                            withAnimation(.easeOut(duration: 0.16)) {
-                                vm.selectedTab = tab
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                Text("iPulse")
+                                    .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text(snap.chipName)
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(PulseTheme.cyan.opacity(0.16)))
+                                    .foregroundStyle(PulseTheme.cyan)
                             }
+                            Text("\(snap.pCoreCount)P + \(snap.eCoreCount)E Cores • \(snap.osVersion)")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                    }
+
+                    Spacer()
+
+                    // Navigation Tabs (Vista General / CPU & Núcleos)
+                    HStack(spacing: 4) {
+                        ForEach(DashboardTab.allCases) { tab in
+                            let active = (vm.selectedTab == tab)
+                            Button {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    vm.selectedTab = tab
+                                }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text(tab.rawValue)
+                                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                }
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 6)
+                                .background(
+                                    Capsule().fill(
+                                        active
+                                            ? LinearGradient(colors: [PulseTheme.blue, PulseTheme.cyan.opacity(0.85)], startPoint: .leading, endPoint: .trailing)
+                                            : LinearGradient(colors: [.clear, .clear], startPoint: .leading, endPoint: .trailing)
+                                    )
+                                )
+                                .foregroundStyle(active ? .white : .white.opacity(0.65))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(3)
+                    .background(Capsule().fill(Color.white.opacity(0.07)))
+
+                    Spacer()
+
+                    // Right Controls: Speed + Themes + Pin HUD
+                    HStack(spacing: 8) {
+                        HStack(spacing: 2) {
+                            speedButton("0.5s", val: 0.5)
+                            speedButton("1s", val: 1.0)
+                            speedButton("2s", val: 2.0)
+                        }
+                        .padding(3)
+                        .background(Capsule().fill(Color.white.opacity(0.07)))
+
+                        Button {
+                            vm.showStudioPanel.toggle()
                         } label: {
                             HStack(spacing: 5) {
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 10.5, weight: .bold))
-                                Text(tab.rawValue)
-                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                Image(systemName: "paintpalette.fill")
+                                Text("Temas")
                             }
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Capsule().fill(active ? PulseTheme.blue : Color.clear))
-                            .foregroundStyle(active ? .white : .white.opacity(0.65))
+                            .background(
+                                Capsule().fill(vm.showStudioPanel ? PulseTheme.purple.opacity(0.32) : Color.white.opacity(0.08))
+                            )
+                            .foregroundStyle(vm.showStudioPanel ? PulseTheme.cyan : .white.opacity(0.88))
                         }
                         .buttonStyle(.plain)
+                        .help("Abrir Estudio Visual Pro: paletas de colores, gráficas y barra de menú")
+
+                        Button {
+                            vm.toggleAlwaysOnTop()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: vm.alwaysOnTop ? "pin.fill" : "pin")
+                                Text(vm.alwaysOnTop ? "Fijo" : "Fijar")
+                            }
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule().fill(vm.alwaysOnTop ? PulseTheme.cyan.opacity(0.26) : Color.white.opacity(0.08))
+                            )
+                            .foregroundStyle(vm.alwaysOnTop ? PulseTheme.cyan : .white.opacity(0.82))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Mantener Dashboard flotando encima de todas las ventanas")
                     }
                 }
-                .padding(3)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
 
-                // Thermal & Power Pill
-                HStack(spacing: 10) {
+                Divider().overlay(Color.white.opacity(0.07))
+
+                // Row 2: Clean Telemetry Status Strip
+                HStack(spacing: 16) {
+                    Label("Activo: \(ByteFmt.uptime(snap.uptimeSeconds))", systemImage: "clock")
+                    Label(String(format: "Carga: %.2f / %.2f / %.2f", snap.loadAvg1, snap.loadAvg5, snap.loadAvg15), systemImage: "chart.bar.xaxis")
+                    Label("\(snap.primaryInterface) • \(snap.primaryIP)", systemImage: "wifi")
+                    if snap.cpuDieTempCelsius > 0 {
+                        Label(String(format: "Die: %.1f °C", snap.cpuDieTempCelsius), systemImage: "thermometer.medium")
+                            .foregroundStyle(snap.cpuDieTempCelsius >= 80 ? PulseTheme.coral : PulseTheme.cyan)
+                    }
+
+                    Spacer()
+
                     if snap.power.systemWatts > 0.1 {
                         HStack(spacing: 4) {
                             Image(systemName: "bolt.fill")
                                 .foregroundStyle(PulseTheme.amber)
                             Text(String(format: "%.1f W", snap.power.systemWatts))
-                                .font(.system(size: 12, weight: .bold, design: .monospaced))
                                 .foregroundStyle(.white)
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(PulseTheme.amber.opacity(0.14)))
                     }
 
                     let tColor = PulseTheme.thermalColor(snap.power.thermalSeverity)
                     HStack(spacing: 5) {
-                        Circle().fill(tColor).frame(width: 7, height: 7)
-                        Text("Térmico: \(snap.power.thermalStateLabel)")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        Circle().fill(tColor).frame(width: 6.5, height: 6.5)
+                        Text(snap.power.thermalStateLabel)
                             .foregroundStyle(tColor)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(tColor.opacity(0.13)))
-                }
 
-                // Refresh Rate Selector
-                HStack(spacing: 4) {
-                    speedButton("0.5s", val: 0.5)
-                    speedButton("1s", val: 1.0)
-                    speedButton("2s", val: 2.0)
+                    Text(String(format: "iPulse: %.2f%% Mac", snap.selfSystemCPUPercent))
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(PulseTheme.emerald)
                 }
-                .padding(3)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
-
-                // Studio Customizer Toggle
-                Button {
-                    vm.showStudioPanel.toggle()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "paintpalette.fill")
-                        Text("Temas")
-                    }
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule().fill(vm.showStudioPanel ? PulseTheme.purple.opacity(0.32) : Color.white.opacity(0.08))
-                    )
-                    .foregroundStyle(vm.showStudioPanel ? PulseTheme.cyan : .white.opacity(0.88))
-                }
-                .buttonStyle(.plain)
-                .help("Abrir Estudio Visual Pro: paletas de colores, colores personalizados, estilo de gráficas y barra de menú")
-
-                // Floating HUD Toggle
-                Button {
-                    vm.toggleAlwaysOnTop()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: vm.alwaysOnTop ? "pin.fill" : "pin")
-                        Text(vm.alwaysOnTop ? "HUD Fijo" : "Fijar")
-                    }
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(
-                        Capsule().fill(vm.alwaysOnTop ? PulseTheme.cyan.opacity(0.26) : Color.white.opacity(0.08))
-                    )
-                    .foregroundStyle(vm.alwaysOnTop ? PulseTheme.cyan : .white.opacity(0.8))
-                }
-                .buttonStyle(.plain)
-                .help("Mantener Dashboard flotando encima de todas las ventanas")
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.62))
             }
         }
     }
