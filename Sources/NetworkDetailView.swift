@@ -10,8 +10,92 @@ struct NetworkDetailView: View {
     var body: some View {
         VStack(spacing: 14) {
             networkHeroCard
+            speedTestCard
             latencyAndCountersRow
             sessionAndBrowsersCard
+        }
+    }
+
+    // MARK: - Speedtest Card
+
+    private var speedTestCard: some View {
+        let st = vm.speedTest
+        return GlassCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("Test de Velocidad de Internet", systemImage: "speedometer")
+                        .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    pillBadge(
+                        text: st.phase.rawValue,
+                        color: st.phase == .failed ? PulseTheme.coral : (st.isRunning ? PulseTheme.amber : (st.phase == .finished ? PulseTheme.emerald : PulseTheme.cyan))
+                    )
+                    Spacer()
+
+                    if let err = st.errorMessage, st.phase == .failed {
+                        Text(err)
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(PulseTheme.coral)
+                    } else if let dt = st.lastRunDate, st.phase == .finished {
+                        Text("Último test: \(dt.formatted(date: .omitted, time: .shortened))")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+
+                    Button {
+                        vm.toggleSpeedTest()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: st.isRunning ? "stop.fill" : "play.fill")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(st.isRunning ? "Detener" : (st.phase == .finished ? "Repetir Test" : "Iniciar Test"))
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule().fill(
+                                st.isRunning
+                                    ? LinearGradient(colors: [PulseTheme.coral, PulseTheme.orange], startPoint: .leading, endPoint: .trailing)
+                                    : LinearGradient(colors: [PulseTheme.blue, PulseTheme.cyan], startPoint: .leading, endPoint: .trailing)
+                            )
+                        )
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if st.isRunning {
+                    NeonBar(percent: st.progress * 100.0, colors: [PulseTheme.cyan, PulseTheme.purple], height: 6)
+                }
+
+                HStack(spacing: 12) {
+                    speedResultTile(
+                        title: "BAJADA",
+                        value: st.downloadMbps > 0 ? String(format: "%.1f", st.downloadMbps) : "—",
+                        unit: "Mbps",
+                        color: PulseTheme.cyan
+                    )
+                    speedResultTile(
+                        title: "SUBIDA",
+                        value: st.uploadMbps > 0 ? String(format: "%.1f", st.uploadMbps) : "—",
+                        unit: "Mbps",
+                        color: PulseTheme.orange
+                    )
+                    speedResultTile(
+                        title: "PING",
+                        value: st.pingMs > 0 ? String(format: "%.1f", st.pingMs) : "—",
+                        unit: "ms",
+                        color: PulseTheme.emerald
+                    )
+                    speedResultTile(
+                        title: "JITTER",
+                        value: st.jitterMs > 0 ? String(format: "%.1f", st.jitterMs) : "—",
+                        unit: "ms",
+                        color: PulseTheme.purple
+                    )
+                }
+            }
         }
     }
 
@@ -274,6 +358,25 @@ struct NetworkDetailView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.035)))
+    }
+
+    private func speedResultTile(title: String, value: String, unit: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.5))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(.system(size: 20, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(color)
+                Text(unit)
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.035)))
     }
 
     private func formatCount(_ count: UInt64) -> String {

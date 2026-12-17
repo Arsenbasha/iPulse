@@ -45,6 +45,7 @@ final class AppViewModel: ObservableObject {
     @Published var hoveredPowerInspector: Bool = false
     @Published var hoveredMemorySegment: String? = nil
     @Published var hoveredNetSide: String? = nil // "down" | "up"
+    @Published var speedTest: SpeedTestState = SpeedTestState()
     @Published var cpuFilterText: String = ""
     @Published var memFilterText: String = ""
     @Published var menuBarStyle: MenuBarDisplayStyle = .full
@@ -71,6 +72,7 @@ final class AppViewModel: ObservableObject {
     fileprivate weak var delegate: AppDelegate?
     private let sampler = TelemetrySampler()
     private let tabScanner = BrowserTabScanner()
+    private let speedTestEngine = SpeedTestEngine()
     private var tabScanTick = 0
     private let defaultsKey = "com.pulsemac.widgets.v1"
     private let themeDefaultsKey = "com.ipulse.visualSettings.v1"
@@ -80,6 +82,19 @@ final class AppViewModel: ObservableObject {
         loadVisualSettings()
         loadWidgetPreferences()
         detectBrowserTabs = UserDefaults.standard.bool(forKey: tabsDefaultsKey)
+        speedTestEngine.onUpdate = { [weak self] st in
+            Task { @MainActor [weak self] in
+                self?.speedTest = st
+            }
+        }
+    }
+
+    func toggleSpeedTest() {
+        if speedTest.isRunning {
+            speedTestEngine.cancel()
+        } else {
+            speedTestEngine.start()
+        }
     }
 
     var activeWidgetCount: Int {
