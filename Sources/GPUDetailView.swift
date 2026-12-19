@@ -189,7 +189,11 @@ struct GPUDetailView: View {
                     energyTile(
                         title: "CONSUMO ACTUAL",
                         value: snap.power.systemWatts > 0.1 ? String(format: "%.2f W", snap.power.systemWatts) : "—",
-                        sub: snap.power.isPluggedIn ? "Alimentación CA" : "En Batería",
+                        sub: snap.power.hasBattery
+                            ? (snap.power.isPluggedIn
+                                ? (snap.power.adapterWatts > 0 ? "Cargador \(snap.power.adapterWatts)W" : L10n.powerACDirect)
+                                : L10n.batOnBattery)
+                            : L10n.powerACDirect,
                         color: PulseTheme.amber
                     )
                     energyTile(
@@ -204,16 +208,29 @@ struct GPUDetailView: View {
                         sub: "Intensidad instantánea",
                         color: PulseTheme.emerald
                     )
-                    energyTile(
-                        title: snap.power.hasBattery ? "BATERÍA" : "SOCTEMP DIE",
-                        value: snap.power.hasBattery
-                            ? String(format: "%.0f%%", snap.power.batteryPercent)
-                            : String(format: "%.1f °C", snap.cpuDieTempCelsius),
-                        sub: snap.power.hasBattery
-                            ? "\(snap.power.isCharging ? "Cargando" : "Descargando") • \(snap.power.cycleCount) ciclos"
-                            : "Promedio sensores SoC",
-                        color: snap.power.hasBattery ? PulseTheme.emerald : PulseTheme.purple
-                    )
+                    if snap.power.hasBattery {
+                        let rem = snap.power.timeRemainingMinutes
+                        let remStr = (rem > 0 && rem < 6000) ? " • \(rem / 60)h \(rem % 60)m" : ""
+                        energyTile(
+                            title: L10n.batTitle.uppercased(),
+                            value: String(format: "%.0f%%", snap.power.batteryPercent),
+                            sub: "\(snap.power.isCharging ? L10n.batCharging : L10n.batOnBattery)\(remStr)",
+                            color: snap.power.batteryPercent < 20 ? PulseTheme.coral : PulseTheme.emerald
+                        )
+                        energyTile(
+                            title: "\(L10n.batHealth.uppercased()) • \(snap.power.cycleCount) \(L10n.batCycles)",
+                            value: String(format: "%.0f%%", snap.power.batteryHealthPercent),
+                            sub: snap.power.batteryTempCelsius > 0 ? String(format: "Temp: %.1f °C", snap.power.batteryTempCelsius) : "AppleSmartBattery",
+                            color: snap.power.batteryHealthPercent >= 80 ? PulseTheme.cyan : PulseTheme.amber
+                        )
+                    } else {
+                        energyTile(
+                            title: "SOC TEMP DIE",
+                            value: snap.cpuDieTempCelsius > 0 ? String(format: "%.1f °C", snap.cpuDieTempCelsius) : "—",
+                            sub: L10n.powerNoBattery,
+                            color: PulseTheme.purple
+                        )
+                    }
                 }
 
                 LiveAreaChart(

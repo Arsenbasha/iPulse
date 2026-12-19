@@ -78,6 +78,10 @@ struct PopoverView: View {
                 }
                 HStack(spacing: 8) {
                     Label(ByteFmt.uptime(snap.uptimeSeconds), systemImage: "clock")
+                    if snap.power.hasBattery {
+                        Text(String(format: "🔋 %.0f%%", snap.power.batteryPercent))
+                            .foregroundStyle(snap.power.batteryPercent < 20 ? PulseTheme.coral : PulseTheme.emerald)
+                    }
                     if snap.power.systemWatts > 0.1 {
                         Text(String(format: "⚡ %.1f W", snap.power.systemWatts))
                             .foregroundStyle(PulseTheme.amber)

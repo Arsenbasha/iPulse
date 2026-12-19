@@ -146,4 +146,13 @@ enum L10n {
     static var widgetMovable: String { tr(es: "Movibles", en: "Movable", fr: "Déplaçables", zh: "可拖动", ru: "Перемещаемые") }
     static var widgetAlign: String { tr(es: "Alinear", en: "Align", fr: "Aligner", zh: "对齐", ru: "Выровнять") }
     static var btnQuit: String { tr(es: "Salir", en: "Quit", fr: "Quitter", zh: "退出", ru: "Выход") }
+
+    // MARK: - Battery & Desktop AC Power
+    static var powerACDirect: String { tr(es: "Alimentación CA Directa", en: "Direct AC Power", fr: "Alimentation secteur (CA)", zh: "交流电直连供电", ru: "Питание от сети (AC)") }
+    static var powerNoBattery: String { tr(es: "Mac de escritorio (sin batería)", en: "Desktop Mac (no battery)", fr: "Mac de bureau (sans batterie)", zh: "台式 Mac (无电池)", ru: "Настольный Mac (без АКБ)") }
+    static var batTitle: String { tr(es: "Batería", en: "Battery", fr: "Batterie", zh: "电池", ru: "Батарея") }
+    static var batHealth: String { tr(es: "Salud", en: "Health", fr: "Santé", zh: "健康度", ru: "Здоровье") }
+    static var batCycles: String { tr(es: "ciclos", en: "cycles", fr: "cycles", zh: "次循环", ru: "циклов") }
+    static var batCharging: String { tr(es: "Cargando", en: "Charging", fr: "En charge", zh: "充电中", ru: "Зарядка") }
+    static var batOnBattery: String { tr(es: "En batería", en: "On battery", fr: "Sur batterie", zh: "使用电池", ru: "От батареи") }
 }

@@ -91,9 +91,12 @@ struct PowerThermalMetric: Sendable {
     var currentAmps: Double = 0
     var hasBattery: Bool = false
     var batteryPercent: Double = 100
+    var batteryHealthPercent: Double = 100
     var isCharging: Bool = false
     var isPluggedIn: Bool = true
     var cycleCount: Int = 0
+    var timeRemainingMinutes: Int = 0
+    var adapterWatts: Int = 0
     var batteryTempCelsius: Double = 0
     var thermalStateLabel: String = "Nominal"
     var thermalSeverity: Int = 0 // 0=Nominal, 1=Fair, 2=Serious, 3=Critical
@@ -1047,12 +1050,30 @@ final class TelemetrySampler: @unchecked Sendable {
         out.isPluggedIn = (IORegistryEntryCreateCFProperty(service, "ExternalConnected" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) ?? true
         out.isCharging = (IORegistryEntryCreateCFProperty(service, "IsCharging" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) ?? false
 
+        let batteryInstalled = (IORegistryEntryCreateCFProperty(service, "BatteryInstalled" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) ?? false
         let maxCap = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "MaxCapacity" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0
-        if maxCap > 0 {
+
+        if batteryInstalled && maxCap > 0 {
             out.hasBattery = true
             let curCap = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "CurrentCapacity" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0
             out.batteryPercent = min(100, max(0, (curCap / maxCap) * 100.0))
             out.cycleCount = Int(Self.doubleValue(IORegistryEntryCreateCFProperty(service, "CycleCount" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0)
+            out.timeRemainingMinutes = Int(Self.doubleValue(IORegistryEntryCreateCFProperty(service, "TimeRemaining" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0)
+
+            let designCap = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "DesignCapacity" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0
+            let rawMaxCap = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "AppleRawMaxCapacity" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()) ?? 0
+            if designCap > 0 && rawMaxCap > 0 {
+                out.batteryHealthPercent = min(100, max(0, (rawMaxCap / designCap) * 100.0))
+            }
+
+            if let tempRaw = Self.doubleValue(IORegistryEntryCreateCFProperty(service, "Temperature" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()), tempRaw > 0 {
+                out.batteryTempCelsius = tempRaw > 2000 ? (tempRaw / 10.0 - 273.15) : (tempRaw / 100.0)
+            }
+
+            if let adapter = IORegistryEntryCreateCFProperty(service, "AdapterDetails" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
+               let watts = Self.doubleValue(adapter["Watts"]) {
+                out.adapterWatts = Int(watts)
+            }
         }
 
         if let telemetry = IORegistryEntryCreateCFProperty(service, "PowerTelemetryData" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any] {
